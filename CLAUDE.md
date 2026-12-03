@@ -10,9 +10,10 @@ in GitHub issues, grouped by milestone (M2 to M7); parked ideas carry the `parki
 - PCs: `kidpc-ben` (kid `ben`), `kidpc-ada` (`ada`), `kidpc-cleo` (`cleo`). Same hardware,
   same image. Accounts on each: `jesse` (admin, wheel), the kid, `guest`.
 - SSH: `ssh jesse@kidpc-<name>`, key only. Root login is off.
-- **sudo on the PCs needs Jesse's password.** You cannot answer the prompt. Until #11 is
-  decided: run non-sudo commands yourself; for anything with sudo, give Jesse the exact command
-  block to run and wait for the output.
+- **sudo on the PCs is passwordless for `jesse` during the build** (`ansible/build-sudo.yml`, #11).
+  Run sudo commands yourself over `ssh jesse@kidpc-<name> 'sudo -n ...'`. Remove it at the end of
+  the build: `ansible-playbook build-sudo.yml -e state=absent`. Passwordless sudo does not lift the
+  rules below: ben first, nothing disruptive while kids may be on.
 - **kidpc-ben is the test PC.** Do not change kidpc-ada or kidpc-cleo until the change has
   passed on ben and Jesse says go.
 - Kids may be using the PCs. Never reboot, run `admin/kidpc-sync.sh`, log anyone out, or apply
