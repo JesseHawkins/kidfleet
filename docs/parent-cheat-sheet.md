@@ -14,7 +14,7 @@ Type a command in **kidpcs-ctl**. The reply comes on **kidpcs** in a few seconds
 | `award ada 15 Cleaned her room` | the same, with a note the kid sees |
 | `sick ben` | sick day today: no-school rules for that kid only |
 | `free all` | no FUN limit today (PC hours still hold) |
-| `offday all` | snow day: no-school rules for everyone |
+| `offday all snow day` | snow day: no-school rules for everyone; the note shows on the kids' screens |
 | `school cleo tomorrow` | school rules even if the calendar says no school |
 | `clear ben` | undo a day you set |
 | `no ben` | answer an ask with no (the kid gets a kind notice) |

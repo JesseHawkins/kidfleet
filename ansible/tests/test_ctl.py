@@ -25,10 +25,18 @@ assert ctl.parse("Sick ben", T) == ["day", "ben", "2026-12-15", "sick"]
 assert ctl.parse("free all tomorrow", T) == ["day", "all", "2026-12-16", "free"]
 assert ctl.parse("clear cleo 2026-12-24", T) == ["day", "cleo", "2026-12-24", "clear"]
 assert ctl.parse(" status ", T) == ["status"]
+assert ctl.parse("offday all snow day", T) == ["day", "all", "2026-12-15", "offday", "snow", "day"]
+assert ctl.parse("sick ben tomorrow flu", T) == ["day", "ben", "2026-12-16", "sick", "flu"]
+for bad in ("clear ben oops", "sick"):
+    try:
+        ctl.parse(bad, T)
+        raise AssertionError(bad)
+    except ValueError:
+        pass
 assert ctl.parse("no ben", T) == ["message", "ben", "Not this time. You can ask again another day."]
 assert ctl.parse("No ada after dinner", T) == ["message", "ada", "after dinner"]
 assert ctl.parse("+15 ben Yes to your ask.", T) == ["award", "ben", "15", "Yes", "to", "your", "ask."]
-for bad in ("", "award ben", "award ben ten", "sick", "sick ben someday", "rm -rf /", "sick ben today now"):
+for bad in ("", "award ben", "award ben ten", "sick", "sick ben tomorow", "sick ben 12/16", "rm -rf /", "clear ben oops"):
     try:
         ctl.parse(bad, T)
     except ValueError:
