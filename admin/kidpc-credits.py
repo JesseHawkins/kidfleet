@@ -142,10 +142,11 @@ def parse_date(text):
 
 
 def kids(name):
+    """Users a command applies to. 'all' is the three kids; guest (visitors, tests) only by name."""
     if name == "all":
         return list(PCS)
-    if name not in PCS:
-        raise SystemExit("unknown kid %r (ben, ada, cleo, all)" % name)
+    if name not in PCS and name not in EXTRA:
+        raise SystemExit("unknown kid %r (ben, ada, cleo, guest, all)" % name)
     return [name]
 
 
