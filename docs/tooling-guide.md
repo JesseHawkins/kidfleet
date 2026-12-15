@@ -81,6 +81,7 @@ arrives on `kidpcs` within seconds. both parents can write to it.
 | `sick ben` / `sick ben tomorrow` | sick day (no-school rules) |
 | `free all`, `offday all 2027-01-05`, `school ada`, `clear ben` | other day kinds; `offday all` for a snow day |
 | `no ben` / `no ben after dinner` | answer a kid's ask with no (the kid gets a notice) |
+| `apply 2` | start sale 2 from the weekly report (`admin/kidpc-weekly.py report` prints it any day) |
 | `help` | the list |
 
 Listener: `admin/kidpc-ctl.py` (user unit `kidpc-ctl.service`, installed by `kidpc-schedule-timer.sh`).
