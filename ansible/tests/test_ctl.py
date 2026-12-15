@@ -1,0 +1,54 @@
+"""Offline test of admin/kidpc-ctl.py (#96). Run: python3 -I ansible/tests/test_ctl.py"""
+import datetime as dt
+import importlib.util
+import json
+import os
+import pathlib
+import tempfile
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+tmp = tempfile.mkdtemp()
+os.environ["KIDPC_CREDITS_DATA"] = os.path.join(tmp, "parents.json")
+os.environ["KIDPC_CTL_STATE"] = os.path.join(tmp, "ctl-state.json")
+os.environ["HAWKINS_CALENDARS"] = str(ROOT / "ansible/calendars.example")
+spec = importlib.util.spec_from_file_location("ctl", ROOT / "admin" / "kidpc-ctl.py")
+ctl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ctl)
+ctl.kc.push = lambda d=None, quiet=False: print("kidpc-cleo: not reachable, the next push catches up") or 0
+
+T = dt.date(2026, 12, 15)
+assert ctl.parse("award ben 30 room cleaned", T) == ["award", "ben", "30", "room", "cleaned"]
+assert ctl.parse("+15 Ada", T) == ["award", "ada", "15"]
+assert ctl.parse("Sick ben", T) == ["day", "ben", "2026-12-15", "sick"]
+assert ctl.parse("free all tomorrow", T) == ["day", "all", "2026-12-16", "free"]
+assert ctl.parse("clear cleo 2026-12-24", T) == ["day", "cleo", "2026-12-24", "clear"]
+assert ctl.parse(" status ", T) == ["status"]
+for bad in ("", "award ben", "award ben ten", "sick", "sick ben someday", "rm -rf /", "sick ben today now"):
+    try:
+        ctl.parse(bad, T)
+    except ValueError:
+        continue
+    raise SystemExit("FAIL: accepted %r" % bad)
+
+r = ctl.execute("award ben 30 room cleaned")
+assert r.startswith("Done: award 30 min for ben") and "cleo off or not reachable" in r, r
+assert ctl.execute("award bob 30").startswith("Not done: unknown kid"), "kid names checked"
+assert ctl.execute("award ben 999").startswith("Not done: minutes must be"), "minutes checked"
+assert ctl.execute("sick ada").startswith("Done: ada %s: sick" % dt.date.today().isoformat())
+assert ctl.execute("; reboot").startswith("Not done: unknown command")
+assert "award KID|all MINUTES" in ctl.execute("help")
+d = json.load(open(os.environ["KIDPC_CREDITS_DATA"]))
+assert len(d["awards"]) == 1 and d["awards"][0]["seconds"] == 1800 and d["awards"][0]["note"] == "room cleaned"
+
+sent = []
+ctl.post = lambda env, title, body, prio=2: sent.append((title, body))
+state, now = {}, time.time()
+assert ctl.handle({}, {"event": "keepalive", "id": "k1"}, state, now) is None
+assert ctl.handle({}, {"event": "message", "id": "m1", "time": now - 5, "message": "+15 cleo"}, state, now).startswith("Done")
+assert ctl.handle({}, {"event": "message", "id": "m1", "time": now - 5, "message": "+15 cleo"}, state, now) is None, "replay"
+assert ctl.handle({}, {"event": "message", "id": "m2", "time": now - 700, "message": "+15 cleo"}, state, now) is None, "old"
+assert json.load(open(os.environ["KIDPC_CTL_STATE"]))["last_id"] == "m2" and len(sent) == 1, sent
+d = json.load(open(os.environ["KIDPC_CREDITS_DATA"]))
+assert [a["user"] for a in d["awards"]] == ["ben", "cleo"], d["awards"]
+print("ctl tests: PASS")
