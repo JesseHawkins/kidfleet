@@ -25,6 +25,9 @@ assert ctl.parse("Sick ben", T) == ["day", "ben", "2026-12-15", "sick"]
 assert ctl.parse("free all tomorrow", T) == ["day", "all", "2026-12-16", "free"]
 assert ctl.parse("clear cleo 2026-12-24", T) == ["day", "cleo", "2026-12-24", "clear"]
 assert ctl.parse(" status ", T) == ["status"]
+assert ctl.parse("no ben", T) == ["message", "ben", "Not this time. You can ask again another day."]
+assert ctl.parse("No ada after dinner", T) == ["message", "ada", "after dinner"]
+assert ctl.parse("+15 ben Yes to your ask.", T) == ["award", "ben", "15", "Yes", "to", "your", "ask."]
 for bad in ("", "award ben", "award ben ten", "sick", "sick ben someday", "rm -rf /", "sick ben today now"):
     try:
         ctl.parse(bad, T)
@@ -52,4 +55,7 @@ assert ctl.handle({}, {"event": "message", "id": "m2", "time": now - 700, "messa
 assert json.load(open(os.environ["KIDPC_CTL_STATE"]))["last_id"] == "m2" and len(sent) == 1, sent
 d = json.load(open(os.environ["KIDPC_CREDITS_DATA"]))
 assert [a["user"] for a in d["awards"]] == ["ben", "cleo"], d["awards"]
+assert ctl.execute("no cleo").startswith("Done: message for cleo")
+d = json.load(open(os.environ["KIDPC_CREDITS_DATA"]))
+assert d["messages"][-1]["user"] == "cleo" and "Not this time" in d["messages"][-1]["text"]
 print("ctl tests: PASS")
