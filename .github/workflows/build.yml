@@ -10,6 +10,8 @@ on:
       - "**.md"
       - "admin/**"
       - "ansible/**"
+      - "docs/**"
+      - ".github/workflows/checks.yml"
 
   pull_request:
   workflow_dispatch: # allow manually triggering builds

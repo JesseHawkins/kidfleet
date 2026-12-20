@@ -26,17 +26,9 @@ family set the numbers. See [`docs/credits-design.md`](docs/credits-design.md).
 
 ## How it works
 
-```mermaid
-flowchart LR
-  GH[GitHub: PR, CI,<br/>BlueBuild image] -->|signed image, nightly| PC
-  subgraph PC[Each kid PC: Bazzite KDE]
-    AW[ActivityWatch] --> ENG[Credit engine] --> TK[Timekpr-nExT]
-  end
-  HL[Homelab: Ansible,<br/>AdGuard rules, reports] -->|SSH, DNS| PC
-  PC -->|alerts| NTFY[ntfy]
-  NTFY -->|push| P((Parents))
-  P -->|commands| NTFY
-```
+![How it works: GitHub builds a signed Bazzite image that each kid PC installs at night. Homelab sets up the PCs with Ansible and pushes parent inputs. On each PC, ActivityWatch feeds the credit engine, which drives Timekpr-nExT. AdGuard filters DNS and UniFi blocks other DNS. Kids tick chores in TidyQuest, parents approve them in ntfy, and a Kindle on the wall shows the day.](docs/images/how-it-works.svg)
+
+<sub>Drawn by [`docs/images/how-it-works.py`](docs/images/how-it-works.py); CI fails if the image and the script differ.</sub>
 
 - **Image layer** ([`recipes/`](recipes), [`files/`](files), [`catalog/`](catalog)): Bazzite KDE
   (Fedora Atomic) plus Timekpr-nExT, the app catalog and lock-downs. Built by BlueBuild in GitHub

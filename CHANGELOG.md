@@ -7,6 +7,14 @@ the Ansible playbooks and the homelab tools ship together from `main`.
 Every entry links its pull request. The reasons and the proof for each change are in the PR and
 in the dated sections of [`docs/plan.md`](docs/plan.md).
 
+## [Unreleased]
+
+### Changed
+- README "How it works" is a new diagram: every component (GitHub, Bazzite, ActivityWatch, Timekpr-nExT,
+  AdGuard, UniFi, ntfy, TidyQuest, the TRMNL Kindle wall) and the data between them, in 9 numbered steps.
+  It follows the viewer's light or dark theme. A script draws it; CI checks the two match.
+  Jesse chose the design in 5 A/B rounds. ([#181](https://github.com/JesseHawkins/hawkins-kids-bazzite/issues/181))
+
 ## [1.0.1] - 2026-12-19
 
 ### Fixed
@@ -132,6 +140,7 @@ sales and a weekly report. Design: [`docs/credits-design.md`](docs/credits-desig
 - Timekpr-nExT 0.5.11 in the image, with ostree fixes (factory copy of `/var/lib/timekpr`, group via sysusers).
 - First Ansible playbook for Timekpr limits.
 
+[Unreleased]: https://github.com/JesseHawkins/hawkins-kids-bazzite/compare/v1.0.1...HEAD
 [1.0.1]: https://github.com/JesseHawkins/hawkins-kids-bazzite/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/JesseHawkins/hawkins-kids-bazzite/compare/v0.4.0...v1.0.0
 [0.4.0]: https://github.com/JesseHawkins/hawkins-kids-bazzite/compare/v0.3.0...v0.4.0
