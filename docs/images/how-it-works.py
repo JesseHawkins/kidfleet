@@ -6,14 +6,19 @@ The layout is placed by hand (coordinates below), so arrows run in clean lanes.
 The SVG follows the viewer's light or dark theme (CSS prefers-color-scheme).
 Jesse chose the design in 5 A/B rounds on Dec 19, 2026: see issue #181.
 
+Two files, same drawing:
+  how-it-works.svg         fixed size (1280x960), shown inline in the README
+  how-it-works-large.svg   sized to the browser window: fills the screen, never scrolls (README link)
+
 Usage:
-  python3 docs/images/how-it-works.py           write the SVG
-  python3 docs/images/how-it-works.py --check   exit 1 if the SVG differs from this script (CI)
+  python3 docs/images/how-it-works.py           write both SVGs
+  python3 docs/images/how-it-works.py --check   exit 1 if either SVG differs from this script (CI)
 """
 import pathlib
 import sys
 
-OUT = pathlib.Path(__file__).with_name("how-it-works.svg")
+HERE = pathlib.Path(__file__).parent
+FILES = {"how-it-works.svg": False, "how-it-works-large.svg": True}  # name: fit to window
 W, H = 1280, 960
 FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif"
 
@@ -105,15 +110,17 @@ def badge(x, y, n, kind):
     out.append(f'<text x="{x}" y="{y + 4}" class="bn" text-anchor="middle">{n}</text>')
 
 
-def build():
+def build(fit=False):
+    out.clear()
+    size = 'width="100%" height="100%"' if fit else f'width="{W}" height="{H}"'
     light = ";".join(f"--{k}:{a}" for k, (a, _) in PALETTE.items())
     dark = ";".join(f"--{k}:{b}" for k, (_, b) in PALETTE.items())
-    out.append(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" '
+    out.append(f'<svg xmlns="http://www.w3.org/2000/svg" {size} viewBox="0 0 {W} {H}" role="img" '
                'aria-labelledby="t d">')
     out.append('<title id="t">How hawkins-kids-bazzite works</title>')
     out.append('<desc id="d">' + " ".join(f"{i}. {t}" for i, (_, t) in enumerate(STEPS, 1)) + "</desc>")
     out.append("<style>"
-               f"svg{{{light}}} @media (prefers-color-scheme: dark){{svg{{{dark}}}}} "
+               f"svg{{{light};background:{v('bg')}}} @media (prefers-color-scheme: dark){{svg{{{dark}}}}} "
                f"text{{font-family:{FONT}}} "
                f".ct{{font-size:13px;font-weight:700;fill:{v('muted')};letter-spacing:.06em;text-transform:uppercase}} "
                f".nt{{font-size:14px;font-weight:600;fill:{v('text')}}} .ns{{font-size:11.5px;fill:{v('muted')}}} "
@@ -209,11 +216,16 @@ def build():
 
 
 if __name__ == "__main__":
-    svg = build()
-    if "--check" in sys.argv:
-        if not OUT.exists() or OUT.read_text(encoding="utf-8") != svg:
-            sys.exit(f"{OUT.name} is out of date: run python3 docs/images/how-it-works.py and commit the result")
-        print(f"{OUT.name}: up to date")
-    else:
-        OUT.write_text(svg, encoding="utf-8")
-        print(f"wrote {OUT}")
+    stale = []
+    for name, fit in FILES.items():
+        path, svg = HERE / name, build(fit)
+        if "--check" in sys.argv:
+            if not path.exists() or path.read_text(encoding="utf-8") != svg:
+                stale.append(name)
+            else:
+                print(f"{name}: up to date")
+        else:
+            path.write_text(svg, encoding="utf-8")
+            print(f"wrote {path}")
+    if stale:
+        sys.exit(f"out of date: {', '.join(stale)}. Run python3 docs/images/how-it-works.py and commit the result")
