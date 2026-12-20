@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
 # Today's use on the kid PCs: PC time, game time, and each Steam game session.
-# Run from homelab:  bash admin/kidpc-usage.sh [kidpc-ben kidpc-ada ...]
+# Run from homelab:  bash admin/kidpc-usage.sh [kidpc-ben kidpc-ada ...]   (default: every PC in local/site.yml)
 # Reads Timekpr's work files and Steam's compat_log. Read only.
 set -u
 hosts=("$@")
-[ ${#hosts[@]} -eq 0 ] && hosts=(kidpc-ben kidpc-ada kidpc-cleo)
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ADMIN="$(python3 -I "$HERE/site_config.py" admin)"
+[ ${#hosts[@]} -eq 0 ] && read -ra hosts <<<"$(python3 -I "$HERE/site_config.py" pcs)"
 
 read -r -d '' remote <<'PY'
-import glob, os, re, socket, subprocess, datetime
+import glob, os, re, socket, subprocess, sys, datetime
 
 def sh(cmd):
     return subprocess.run(cmd, shell=True, capture_output=True, text=True).stdout
 
 kids = [re.search(r"timekpr\.(.*)\.conf", p).group(1) for p in glob.glob("/var/lib/timekpr/config/timekpr.*.conf")]
-kid = [k for k in kids if k not in ("jesse", "guest", "USER")][0]
+kid = [k for k in kids if k not in ("guest", "USER", sys.argv[1])][0]
 now = datetime.datetime.now()
 today = now.strftime("%F")
 
@@ -66,5 +68,5 @@ if not rows:
 PY
 
 for h in "${hosts[@]}"; do
-  ssh -o BatchMode=yes -o ConnectTimeout=8 "jesse@$h" python3 - <<<"$remote" 2>&1 || echo "== $h: unreachable"
+  ssh -o BatchMode=yes -o ConnectTimeout=8 "$ADMIN@$h" python3 - "$ADMIN" <<<"$remote" 2>&1 || echo "== $h: unreachable"
 done

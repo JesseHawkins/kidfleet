@@ -1,14 +1,19 @@
-# hawkins-kids-bazzite
+# kidfleet
 
-[![checks](https://github.com/JesseHawkins/hawkins-kids-bazzite/actions/workflows/checks.yml/badge.svg)](https://github.com/JesseHawkins/hawkins-kids-bazzite/actions/workflows/checks.yml)
-[![image build](https://github.com/JesseHawkins/hawkins-kids-bazzite/actions/workflows/build.yml/badge.svg)](https://github.com/JesseHawkins/hawkins-kids-bazzite/actions/workflows/build.yml)
-[![release](https://img.shields.io/github/v/release/JesseHawkins/hawkins-kids-bazzite)](CHANGELOG.md)
-[![license](https://img.shields.io/github/license/JesseHawkins/hawkins-kids-bazzite)](LICENSE)
+[![checks](https://github.com/JesseHawkins/kidfleet/actions/workflows/checks.yml/badge.svg)](https://github.com/JesseHawkins/kidfleet/actions/workflows/checks.yml)
+[![image build](https://github.com/JesseHawkins/kidfleet/actions/workflows/build.yml/badge.svg)](https://github.com/JesseHawkins/kidfleet/actions/workflows/build.yml)
+[![release](https://img.shields.io/github/v/release/JesseHawkins/kidfleet)](CHANGELOG.md)
+[![license](https://img.shields.io/github/license/JesseHawkins/kidfleet)](LICENSE)
 
 **Three kids' Linux desktops, run like production infrastructure.** A custom immutable OS image,
 per-PC configuration as code, and a home-grown screen-time economy that the kids can see and earn
 from. Built in 18 days by one person working with [Claude Code](https://claude.com/claude-code) as
 the engineer, and in daily use by three kids since December 18, 2026.
+
+> **History.** Work started on December 1, 2026 in a private repository. It went public as kidfleet
+> v2.0.0 on December 20, 2026. Every commit, date and release since day one is kept, anonymized:
+> the kids' names, addresses and the notes about what each kid did were replaced. Kid names in the
+> docs (Ada, Ben, Cleo) are examples. See [`docs/history.md`](docs/history.md).
 
 <p align="center"><img src="docs/images/kid-desktop.jpg" width="720" alt="A kid's desktop: KDE Plasma with a short taskbar of approved apps"></p>
 
@@ -26,9 +31,9 @@ family set the numbers. See [`docs/credits-design.md`](docs/credits-design.md).
 
 ## How it works
 
-[![How it works: GitHub builds a signed Bazzite image that each kid PC installs at night. Homelab sets up the PCs with Ansible and pushes parent inputs. On each PC, ActivityWatch feeds the credit engine, which drives Timekpr-nExT. AdGuard filters DNS and UniFi blocks other DNS. Kids tick chores in TidyQuest, parents approve them in ntfy, and a Kindle on the wall shows the day.](docs/images/how-it-works.svg)](https://raw.githubusercontent.com/JesseHawkins/hawkins-kids-bazzite/main/docs/images/how-it-works-large.svg)
+[![How it works: GitHub builds a signed Bazzite image that each kid PC installs at night. Homelab sets up the PCs with Ansible and pushes parent inputs. On each PC, ActivityWatch feeds the credit engine, which drives Timekpr-nExT. AdGuard filters DNS and UniFi blocks other DNS. Kids tick chores in TidyQuest, parents approve them in ntfy, and a Kindle on the wall shows the day.](docs/images/how-it-works.svg)](https://raw.githubusercontent.com/JesseHawkins/kidfleet/main/docs/images/how-it-works-large.svg)
 
-**[Open the diagram full screen](https://raw.githubusercontent.com/JesseHawkins/hawkins-kids-bazzite/main/docs/images/how-it-works-large.svg)** (or click it).
+**[Open the diagram full screen](https://raw.githubusercontent.com/JesseHawkins/kidfleet/main/docs/images/how-it-works-large.svg)** (or click it).
 <sub>Drawn by [`docs/images/how-it-works.py`](docs/images/how-it-works.py); CI fails if the images and the script differ.</sub>
 
 - **Image layer** ([`recipes/`](recipes), [`files/`](files), [`catalog/`](catalog)): Bazzite KDE
@@ -53,7 +58,7 @@ This project is a working example of AI-assisted engineering with a human in cha
   most tied to an issue with a "Done when" list.
 - **Evidence, not assertions.** Fixes are proven on the hardware: real key presses, screenshots,
   journal lines. When a fix passed every check but failed a real key press, the root cause was
-  traced into KDE's source and fixed in the image ([#155](https://github.com/JesseHawkins/hawkins-kids-bazzite/issues/155)).
+  traced into KDE's source and fixed in the image ([old#155](docs/history.md)).
 - **A decision log.** [`docs/plan.md`](docs/plan.md) records each decision, its reason and the
   lesson, by date.
 - **Off-the-shelf first.** Timekpr-nExT enforces, ActivityWatch measures, AdGuard filters, ntfy
@@ -66,10 +71,10 @@ This project is a working example of AI-assisted engineering with a human in cha
 | Offline tests | Ansible idempotence on a Timekpr mock; credit engine scenarios; reports; guard; desktop tasks | [`ansible/tests/`](ansible/tests) |
 | Lint | shellcheck, yamllint (strict), Ansible syntax for every playbook | [`checks.yml`](.github/workflows/checks.yml) |
 | Generated files | Kid menu matches the catalog | `python3 catalog/gen_menu.py --check` |
-| Secrets | gitleaks over the full git history | [`checks.yml`](.github/workflows/checks.yml) |
+| Secrets and privacy | gitleaks over the full git history; `admin/privacy-check.py` blocks a push that carries a value from your `local/site.yml` | [`checks.yml`](.github/workflows/checks.yml) |
 | Supply chain | Actions pinned by commit SHA; downloads pinned by sha256; awatcher built from source at a pinned commit; signed images | [`docs/dependencies.md`](docs/dependencies.md) |
 | Branch protection | PR plus green image build to merge to `main` | GitHub settings |
-| On the hardware | Ben's PC first, then the others; second Ansible run `changed=0` | [`CLAUDE.md`](CLAUDE.md) |
+| On the hardware | One test PC first, then the others; second Ansible run `changed=0` | [`CLAUDE.md`](CLAUDE.md) |
 
 Run the tests locally:
 
@@ -108,24 +113,44 @@ python3 catalog/gen_menu.py --check
 ## Status and roadmap
 
 Live since December 18, 2026. Open work is in
-[issues, grouped by milestone](https://github.com/JesseHawkins/hawkins-kids-bazzite/milestones):
+[issues, grouped by milestone](https://github.com/JesseHawkins/kidfleet/milestones):
 M5 accounts and Steam, M6 reliability (backups, monitoring), M7 homelab side (Grafana, LanCache,
 Minecraft server). Ideas without a date carry the `parking-lot` label.
 
 Known limitation: the HP firmware lacks the Microsoft UEFI CA 2023 certificate, so the PCs cannot
-take a future shim signed only with it ([#133](https://github.com/JesseHawkins/hawkins-kids-bazzite/issues/133)).
+take a future shim signed only with it ([old#133](docs/history.md)).
+
+## Run it in your own home
+
+The code is generic. Your kids' names, PC host names, addresses and secret file paths live in one
+file, `local/site.yml`, which git ignores. Everything reads it: the admin scripts, the Ansible
+inventory ([`ansible/inventory.py`](ansible/inventory.py)), the homelab timers and the wall server.
+Without it, the tools use the example values in [`site.example.yml`](site.example.yml) (the tests always do).
+
+```bash
+python3 admin/kidfleet-setup.py init     # copies site.example.yml to local/site.yml (0600)
+$EDITOR local/site.yml                   # your kids, PCs, IPs, MACs, private_terms
+python3 admin/kidfleet-setup.py apply    # local/wall.env, the pre-push privacy hook, a DNS check per PC
+python3 admin/kidfleet-setup.py show     # what the tools will use
+bash admin/kidpc-schedule-timer.sh install   # homelab user timers, pointed at this clone
+```
+
+The pre-push hook runs `python3 admin/privacy-check.py --history`. It fails if any kid name, host
+name, address or `private_terms` word from your `local/site.yml` is in a tracked file, an old file
+version or a commit message. Per-family policy (hours, FUN rules) is in
+[`ansible/group_vars/kidpcs.yml`](ansible/group_vars/kidpcs.yml).
 
 ## Using the image
 
-The image is public, but it is built for these three PCs: it expects the accounts, the homelab and
-the Ansible state described above. To rebase a Fedora Atomic PC onto it anyway:
+The image expects the accounts, the homelab and the Ansible state described above. Build your own
+from a fork (your recipe name and cosign key), or rebase a Fedora Atomic PC onto this one:
 
 ```bash
-bootc switch ghcr.io/jessehawkins/hawkins-kids-bazzite:latest      # first, unsigned, to get the keys
+bootc switch ghcr.io/jessehawkins/kidfleet:latest      # first, unsigned, to get the keys
 systemctl reboot
-bootc switch --enforce-container-sigpolicy ghcr.io/jessehawkins/hawkins-kids-bazzite:latest
+bootc switch --enforce-container-sigpolicy ghcr.io/jessehawkins/kidfleet:latest
 systemctl reboot
-cosign verify --key cosign.pub ghcr.io/jessehawkins/hawkins-kids-bazzite   # check the signature
+cosign verify --key cosign.pub ghcr.io/jessehawkins/kidfleet   # check the signature
 ```
 
 `admin/kidpc-rebase.sh` does the same for the family PCs. Built on the

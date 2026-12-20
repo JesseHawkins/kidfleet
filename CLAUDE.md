@@ -1,4 +1,4 @@
-# CLAUDE.md: hawkins-kids-bazzite
+# CLAUDE.md: kidfleet
 
 Operators and new sessions: read `docs/handover.md` first (what runs, health checks, rules, risks).
 
@@ -11,8 +11,10 @@ in GitHub issues, grouped by milestone (M2 to M7); parked ideas carry the `parki
 ## Where you run
 
 - Claude Code runs on **homelab** (Fedora 45), in this repo clone, as `jesse`.
-- PCs: `kidpc-ben` (kid `ben`), `kidpc-ada` (`ada`), `kidpc-cleo` (`cleo`). Same hardware,
-  same image. Accounts on each: `jesse` (admin, wheel), the kid, `guest`.
+- Kids, PCs and addresses come from `local/site.yml` (gitignored): `python3 admin/kidfleet-setup.py show`.
+  The repo uses example names only (kids `ada`, `ben`, `cleo` on `kidpc-ada` and so on). Same hardware,
+  same image. Accounts on each: `jesse` (admin, wheel), the kid, `guest`. The real names are in
+  `CLAUDE.local.md` (gitignored).
 - SSH: `ssh jesse@kidpc-<name>`, key only. Root login is off.
 - **sudo on the PCs is passwordless for `jesse` during the build** (`ansible/build-sudo.yml`, #11).
   Run sudo over `ssh jesse@kidpc-<name> 'sudo -n ...'`. Remove it when the build ends:
@@ -23,7 +25,7 @@ in GitHub issues, grouped by milestone (M2 to M7); parked ideas carry the `parki
 The PCs have no users yet and kids get them only when the build is done. Claude owns the build.
 Do not wait for approval on: PRs and merges (including `recipes/` and `files/` once the PR build is
 green), image syncs, reboots, kid-session tests, Timekpr changes, per-PC config, installs. Test on
-ben first, then roll out to ada and cleo without asking. Prove it on the PC, not just in CI.
+the test PC first (the first kid in `local/site.yml`), then roll out to the others without asking. Prove it on the PC, not just in CI.
 
 Ask Jesse only for things Claude cannot do or should not decide:
 - Purchases, accounts and credentials (Steam, Google, Microsoft, Autodesk, NAS, DNS filter login).
@@ -34,7 +36,9 @@ Ask Jesse only for things Claude cannot do or should not decide:
 Hard limits:
 - Never delete or change data on the NAS or on homelab outside this project's folder and its files.
 - Never reboot, suspend or power off homelab. PCs may be rebooted at will.
-- Never put secrets in the repo (it is public).
+- Never put secrets in the repo (it is public). Never put a real value from `local/site.yml` (kid names, host
+  names, addresses) in a tracked file or a commit message: use the example names. The pre-push hook runs
+  `python3 admin/privacy-check.py --history`; never skip it.
 - No force pushes, no rewriting `main`.
 
 When something looks odd: stop, step back, research how others solve it (docs, upstream issues,
@@ -76,7 +80,7 @@ on their next daily update even without `kidpc-sync.sh`. Treat `main` as product
 4. Claude merges its own PRs with `gh pr merge N --merge` once the PR build is green. `main` is
    protected (PR plus green build; admins can bypass). Never push to `main` directly.
 5. After merge: wait for the build of the MERGE commit (match the run's head SHA), then
-   `bash admin/kidpc-sync.sh kidpc-ben`, verify on ben, then `bash admin/kidpc-sync.sh`.
+   `bash admin/kidpc-sync.sh <test PC>`, verify on it, then `bash admin/kidpc-sync.sh`.
 6. Update `docs/plan.md` (Status, Decisions, Lessons) in the same PR when behavior or a decision changes.
 
 Issues: new work gets an issue with a "Done when" checklist, a milestone, and labels
@@ -88,7 +92,7 @@ Issues: new work gets an issue with a "Done when" checklist, a milestone, and la
 - Ansible: `bash ansible/tests/run.sh` runs `timekpr.yml` against `tests/timekpra-mock` (no PCs
   touched): syntax, check mode sends nothing, apply, second run `changed=0`. Run it after any
   change under `ansible/`. Also `ansible-lint --offline` if installed.
-- Against a PC: always `--check -l kidpc-ben` first, then apply to ben, then a second run must be `changed=0`.
+- Against a PC: always `--check -l <test PC>` first, then apply to it, then a second run must be `changed=0`.
 - Image: shell scripts `bash -n`; YAML parses; for `tmpfiles.d`/`sysusers.d`, test with
   `systemd-tmpfiles --root=<tmp>` / `systemd-sysusers --root=<tmp>`.
 - Never assume a build or deploy worked: check the Actions run, then check the PC.

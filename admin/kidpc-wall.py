@@ -9,9 +9,9 @@ The container in admin/wall/ serves that folder to the Kindle. The timer kidpc-w
 
 Usage: kidpc-wall.py [--out DIR] [--from-json FILE] [--now ISO]
   --from-json FILE   {"ben": {...public json...}, ...} instead of ssh (tests, previews)
-Env:   WALL_URL (default http://192.0.2.245:8091), WALL_REFRESH seconds (default 300), WALL_ROTATE degrees (default 0)
+Env:   WALL_URL (default: network.wall_url in local/site.yml), WALL_REFRESH seconds (default 300), WALL_ROTATE degrees (default 0)
 
-Weather (Open-Meteo, no account; Jesse approved Dec 15): location in local/wall-config.json {"lat": .., "lon": ..}.
+Weather (Open-Meteo, no account; parent approved Dec 15): location in local/wall-config.json {"lat": .., "lon": ..}.
 Family calendar: the private iCal link in local/secrets/family-calendar.url (never in the repo). Needs the pinned
 libraries in admin/wall/requirements.txt (local/venv); without them the wall shows no calendar. Both are cached in
 local/cache/ (weather 30 min, calendar 15 min) and a failed fetch keeps the last good copy.
@@ -39,7 +39,9 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "ansible/filter_plugins"))
 import school_calendar  # noqa: E402
 
-PCS = {"ben": "kidpc-ben", "ada": "kidpc-ada", "cleo": "kidpc-cleo"}
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import site_config as sc  # noqa: E402
+PCS = sc.PCS
 LOCAL = ROOT / "local"
 CACHE = pathlib.Path(os.environ.get("WALL_CACHE", LOCAL / "cache"))
 CONFIG = pathlib.Path(os.environ.get("WALL_CONFIG", LOCAL / "wall-config.json"))
@@ -62,7 +64,7 @@ def font(size, bold=False):
 
 
 def bath_day(day):
-    """Odd-numbered dates are bath days (Jesse, Dec 17): the kids shower that day."""
+    """Odd-numbered dates are bath days (parent rule, Dec 17): the kids shower that day."""
     return day.day % 2 == 1
 
 
@@ -100,7 +102,7 @@ def clock(t):
 
 def fetch(kid):
     try:
-        r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "jesse@" + PCS[kid],
+        r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", sc.ssh(PCS[kid]),
                             "cat /var/lib/hawkins-credits/public/%s.json" % kid],
                            capture_output=True, text=True, timeout=20)
         return json.loads(r.stdout)
@@ -260,7 +262,7 @@ def render(data, now):
         x0 = m + d.textlength(now.strftime("%A"), font=font(84, True))
         x1 = W - m - (d.textlength(wx[0], font=font(96, True)) if wx else 0)
         bath_badge(d, x0, x1)
-    nb = next_break("ben", now.date())
+    nb = next_break(next(iter(PCS)), now.date())
     if nb:
         d.text((m, 222), nb, font=font(40), fill=0)
     y = 290
@@ -325,7 +327,7 @@ def write(img, out, now):
     tmp = out / "screen.png.tmp"
     img.save(tmp, format="PNG", optimize=True)
     os.replace(tmp, out / "screen.png")
-    url = os.environ.get("WALL_URL", "http://192.0.2.245:8091").rstrip("/")
+    url = os.environ.get("WALL_URL", sc.NET["wall_url"]).rstrip("/")
     name = "screen-%s" % now.strftime("%Y%m%d%H%M")
     disp = {"status": 0, "image_url": "%s/screen.png?v=%s" % (url, now.strftime("%Y%m%d%H%M")),
             "filename": name, "refresh_rate": int(os.environ.get("WALL_REFRESH", "300"))}

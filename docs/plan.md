@@ -5,7 +5,7 @@ firmware, not the case label) run Bazzite KDE from a custom BlueBuild image. Goa
 for the kids, stays patched, needs no daily admin.
 
 This file is the source of truth for design and decisions. Open work lives in
-[GitHub issues and milestones](https://github.com/JesseHawkins/hawkins-kids-bazzite/milestones).
+[GitHub issues and milestones](https://github.com/JesseHawkins/kidfleet/milestones).
 It replaces the "Kids Linux PCs: Plan of Attack" Claude Doc (frozen Dec 2, 2026).
 
 ## How it works
@@ -18,7 +18,7 @@ It replaces the "Kids Linux PCs: Plan of Attack" Claude Doc (frozen Dec 2, 2026)
 | Never in the repo (public) | Passwords, private keys, tokens | Ansible Vault or prompts |
 
 The image is rebuilt on every push (except `**.md`, `admin/**`, `ansible/**`) and nightly at
-06:00 UTC to pick up upstream Bazzite. Each PC follows `ghcr.io/jessehawkins/hawkins-kids-bazzite:latest`
+06:00 UTC to pick up upstream Bazzite. Each PC follows `ghcr.io/jessehawkins/kidfleet:latest`
 (signed). `rpm-ostree upgrade` stages the new build; it takes effect at reboot; the previous
 deployment is kept for rollback.
 
@@ -78,6 +78,7 @@ Rebuild order for one PC: stock Bazzite with `jesse` as first account, `kidpc-re
 | Area | Decision |
 | --- | --- |
 | Distro | Bazzite KDE desktop (Fedora Atomic), currently Fedora 45, Python 3.15 |
+| Site settings | One gitignored file, `local/site.yml`, holds every per-home value; the repo holds only examples (Dec 20) |
 | Image | Custom BlueBuild image, public on ghcr.io, no secrets baked in |
 | Per-PC config | Ansible (`ansible-core` 2.22 from Fedora) from homelab over SSH |
 | Firmware | Latest BIOS, UEFI only, Secure Boot on, BIOS password, USB and network boot off |
@@ -234,7 +235,7 @@ earlier attempt. Konsole was launched from Ben's start menu on Nov 30 at 5:10 PM
 ## Dec 5: go live, usage report, wall sheet
 
 - All three PCs are in service. Screen-time limits and the game-window timer are on for ben, ada and cleo (ada's timer had been stopped at 08:20 and her hours were open until the 16:30 apply; `timekpr.yml` second run `changed=0`).
-- Wall sheet for the kids: `python3 admin/make-schedule-sheet.py`, then headless Chrome to `docs/house-schedule.pdf` (B&W, letter landscape). Times come from `kidpcs.yml`; re-run after any schedule change.
+- Wall sheet for the kids: `python3 admin/make-schedule-sheet.py`, then headless Chrome to `local/house-schedule.pdf` (B&W, letter landscape). Times come from `kidpcs.yml`; re-run after any schedule change.
 - Usage report: `bash admin/kidpc-usage.sh` shows each PC's time today and each Steam game session.
 - Lesson: Timekpr `PLAYTIME_SPENT_DAY` is not true play time on PCs where `hawkins-screentime` runs. `--setplaytimeleft` rewrites spent. Ben showed 26 min spent against about 64 min of Factorio. The report sums Steam sessions instead. Minecraft and Lutris are not in that sum.
 - Lesson: ActivityWatch (#31) on Plasma Wayland needs a window watcher that supports KWin. The official `aw-watcher-window-wayland` does not (KDE closed the wlr-foreign-toplevel request as intended). The third-party `awatcher` lists a KWin feature; not tried yet.
@@ -310,7 +311,7 @@ earlier attempt. Konsole was launched from Ben's start menu on Nov 30 at 5:10 PM
 
 ### Dec 14: kid PC alerts on ntfy and the Firefox guard (#86)
 - Jesse, Dec 14: surface infractions on an ntfy channel set up for the purpose; keep the Firefox VPN off, with a background check if needed.
-- ntfy (NAS container, deny-all): new topic `kidpcs`, new write-only user `pub-kidpcs` with one token (label `hawkins-kids-bazzite`). Additive; no other user or topic changed. Token: `local/secrets/ntfy-kidpcs.env` on homelab, `/etc/hawkins/ntfy.env` (root, 0600) on the PCs. Proven: publish 200 on `kidpcs`, 403 on read and on `household`.
+- ntfy (NAS container, deny-all): new topic `kidpcs`, new write-only user `pub-kidpcs` with one token (label `kidfleet`). Additive; no other user or topic changed. Token: `local/secrets/ntfy-kidpcs.env` on homelab, `/etc/hawkins/ntfy.env` (root, 0600) on the PCs. Proven: publish 200 on `kidpcs`, 403 on read and on `household`.
 - Homelab `kidpc-infractions` (2 min): AdGuard query log of both servers, blocked lookups of listed sites. `[block]` and services count the site itself (domain, www., m.); `[always]` counts any host. Grouped per kid, 60 min repeat limit.
 - PC `hawkins-guard` (root, 1 min, `ansible/guard.yml`): restores `policies.json` from `/etc/hawkins/firefox-policies.json` if it differs; alerts on VPN state, enable count or Mozilla account sign-in in a kid's or guest's Firefox profile; alerts when Timekpr closes a game (Steam game names from the Steam journal and app manifests; other games unnamed). Unsent messages retry for 24 h.
 - Proven on ben: a changed `policies.json` was restored and alerted; a fake guest profile with VPN state `active` alerted twice; all three messages arrived on ntfy (auditor token). Game-close alerts are proven by tests with the real Dec 14 log lines only.
@@ -624,3 +625,10 @@ earlier attempt. Konsole was launched from Ben's start menu on Nov 30 at 5:10 PM
 - Proven on ben: each skip path; one reboot through the service (back in about a minute, same image, Flatpaks intact).
 - Lesson: a oneshot service is `activating` while it runs, and `systemctl is-active` says no. The first check missed a running uupd and ben rebooted mid-update (harmless: uupd was killed, nothing half-applied). Check `ActiveState` instead.
 - Lesson: uupd.timer is Persistent. Moving OnCalendar to a time already past today starts one update at once.
+
+### Dec 20: public as kidfleet, anonymized (v2.0.0)
+- Decision (Jesse, Dec 20): the old repository went private; a fresh public copy, kidfleet, keeps the whole history and every release. The v2.0.0 notes say it was anonymized for the public.
+- History rewritten with git filter-repo: kid names to examples (same pronouns), host names, LAN addresses, MACs, the home domain, the other parent's name and the notes about what each kid did. Dates and authors kept; author email is the GitHub noreply address. The house schedule, the school calendar and bytecode left the history.
+- Personal values moved to `local/site.yml` (gitignored), read by `admin/site_config.py`, `ansible/inventory.py`, the units (`@REPO@`) and the wall (`local/wall.env`). Tests always use `site.example.yml`.
+- Guard: `admin/privacy-check.py --history` scans every file version and commit message for the values in `local/site.yml` plus `private_terms`. It runs as the pre-push hook. Proven: PASS on the full rewritten history before the first push.
+- Lesson: `#N` in an old commit message would link to a new, unrelated issue N. GitHub does not link `old#N` (checked with the markdown API), so the rewrite uses that form.

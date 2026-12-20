@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Compare the three kid PCs side by side: what runs, what is configured, what a test left behind.
+"""Compare the kid PCs side by side: what runs, what is configured, what a test left behind.
 
-Usage: python3 admin/kidpc-state.py [pc ...]      (default: ben ada cleo)
+Usage: python3 admin/kidpc-state.py [pc ...]      (default: every kid in local/site.yml)
 Rows where the PCs differ are marked with '!'. Per-kid values have the kid's name replaced by KID.
 Read only: runs status commands over ssh (sudo -n), changes nothing.
 """
 import concurrent.futures
+import os
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import site_config as sc  # noqa: E402
 
 PROBE = r'''
 K=$1; uid=$(id -u $K); B=unix:path=/run/user/$uid/bus
@@ -48,7 +52,7 @@ EXPECTED_DIFF = ("booted_at", "timer uupd.timer")      # uupd.timer has a random
 
 
 def probe(pc):
-    r = subprocess.run(["ssh", "-n", "-o", "ConnectTimeout=8", "jesse@kidpc-" + pc, "bash -s -- " + pc + " <<'EOF'\n" + PROBE + "\nEOF"],
+    r = subprocess.run(["ssh", "-n", "-o", "ConnectTimeout=8", sc.ssh(sc.PCS[pc]), "bash -s -- " + pc + " <<'EOF'\n" + PROBE + "\nEOF"],
                        capture_output=True, text=True, timeout=120)
     out = {}
     for line in r.stdout.splitlines():
@@ -60,7 +64,7 @@ def probe(pc):
 
 
 def main(argv):
-    pcs = argv or ["ben", "ada", "cleo"]
+    pcs = argv or list(sc.KIDS)
     with concurrent.futures.ThreadPoolExecutor() as ex:
         res = dict(zip(pcs, ex.map(probe, pcs)))
     keys = []

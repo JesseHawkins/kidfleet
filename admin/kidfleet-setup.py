@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Personalize a kidfleet clone for one home LAN. Everything it writes is under local/ or .git/ (never committed).
+
+  python3 admin/kidfleet-setup.py init     create local/site.yml from site.example.yml (0600); then edit it
+  python3 admin/kidfleet-setup.py apply    from local/site.yml: write local/wall.env, install the git
+                                           pre-push privacy hook, check that each PC name resolves to its IP
+  python3 admin/kidfleet-setup.py show     print the settings in use (kids, PCs, admin account), no secrets
+
+After apply: install the homelab timers with `bash admin/kidpc-schedule-timer.sh install`
+and start the wall server with `docker compose -f admin/wall/docker-compose.yml up -d`.
+"""
+import os
+import pathlib
+import shutil
+import socket
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import site_config as sc  # noqa: E402
+
+ROOT = sc.ROOT
+HOOK = """#!/bin/sh
+# Installed by admin/kidfleet-setup.py: block a push that carries a private value from local/site.yml.
+exec python3 -I "$(git rev-parse --show-toplevel)/admin/privacy-check.py" --history
+"""
+
+
+def init():
+    if sc.LOCAL.exists():
+        print("%s exists; not touched" % sc.LOCAL)
+        return 0
+    sc.LOCAL.parent.mkdir(mode=0o700, exist_ok=True)
+    shutil.copyfile(sc.EXAMPLE, sc.LOCAL)
+    os.chmod(sc.LOCAL, 0o600)
+    print("wrote %s: put in your kids, PCs, addresses and private_terms, then run: %s apply" % (sc.LOCAL, sys.argv[0]))
+    return 0
+
+
+def apply():
+    if not sc.LOCAL.exists():
+        sys.exit("no local/site.yml: run init first")
+    site = sc.load(sc.LOCAL)
+    wall = ROOT / "local/wall.env"
+    wall.write_text("# From local/site.yml by admin/kidfleet-setup.py. The only client the wall server answers.\n"
+                    "WALL_CLIENT_IP=%s\n" % site["network"]["kindle_ip"])
+    print("wrote %s" % wall)
+    hooks = ROOT / ".git/hooks"
+    if hooks.is_dir():
+        hook = hooks / "pre-push"
+        hook.write_text(HOOK)
+        hook.chmod(0o755)
+        print("installed %s (privacy-check --history before every push)" % hook)
+    bad = 0
+    for kid, v in site["kids"].items():
+        try:
+            ip = socket.gethostbyname(v["pc"])
+        except OSError:
+            ip = None
+        ok = ip == v["ip"]
+        bad += not ok
+        print("%-6s %-12s %-15s %s" % ("ok" if ok else "CHECK", v["pc"], ip or "no DNS answer", "" if ok else "(site.yml says %s)" % v["ip"]))
+    return 1 if bad else 0
+
+
+def show():
+    print("settings: %s" % sc.path())
+    print("admin account: %s" % sc.ADMIN)
+    for kid, host in sc.PCS.items():
+        print("kid %-8s PC %-14s %s" % (kid, host, sc.IPS[kid]))
+    return 0
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    sys.exit({"init": init, "apply": apply, "show": show}.get(cmd, lambda: sys.exit(__doc__))())

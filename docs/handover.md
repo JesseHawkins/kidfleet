@@ -1,4 +1,4 @@
-# Operator handover: hawkins-kids-bazzite
+# Operator handover: kidfleet
 
 For a new Claude session (or person) that must run, watch and fix this system without the build history.
 Read this file first. It is the summary; the other docs are the detail. Written Dec 18, 2026, the day the
@@ -34,7 +34,7 @@ Open work: `gh issue list` (milestones M2 to M9; `parking-lot` = ideas, not sche
 | kidpc-cleo, kidpc-ben, kidpc-ada | LAN .20, .21, .22 | Same hardware: 512 GB NVMe (`/var/home`), 1 TB HDD (`sda`). Bazzite F45, Plasma 6 Wayland. Autologin to the kid |
 | Accounts on each PC | `jesse` (uid 1001, wheel), the kid (uid 1000), `guest` | Root login off. SSH key only: `ssh jesse@kidpc-<name>` |
 | homelab (Fedora 45) | runs the repo clone, the user timers, Ansible | **Never reboot, suspend or power off homelab** |
-| Repo | github.com/JesseHawkins/hawkins-kids-bazzite | **PUBLIC.** `main` is protected and is production |
+| Repo | github.com/JesseHawkins/kidfleet | **PUBLIC.** `main` is protected and is production |
 | Image | built by GitHub Actions (BlueBuild) on every merge that touches `recipes/`, `files/`, `catalog/` | PCs pull it in the nightly window |
 | AdGuard Home | origin .250, replica .251 | Kid DNS filter. Credentials: `/srv/homelab/config/secrets/adguard.env` (never print) |
 | ntfy | `https://ntfy.example.com` (on the NAS) | Topics `kidpcs` (alerts, replies), `kidpcs-ctl` (parent commands) |
@@ -75,7 +75,7 @@ School breaks come from `local/calendars/` (gitignored). Winter break: Dec 19, 2
 | `kidpc-ctl.service` | always | Listens on `kidpcs-ctl` for parent commands |
 | `kidpc-tidyquest.service` | always (polls 20 s) | Chore ticks to ntfy approvals to FUN awards |
 
-The main clone (`/home/jesse/ai-root/claude/hawkins-kids-bazzite/hawkins-kids-bazzite`) runs these
+The main clone on homelab (the folder `kidpc-schedule-timer.sh install` ran from) runs these
 timers. `git pull` in it deploys `admin/` changes. Work in worktrees, not in the main clone.
 
 ## 5. Data
@@ -185,11 +185,11 @@ Paste this into the new session. Adjust paths if the new project lives elsewhere
 ```text
 You are the IT department for the Hawkins home: the homelab server, the NAS, the network, the services on
 them (Immich, Authentik, Jellyfin, AdGuard, ntfy, Caddy, TidyQuest and the rest) and the three kid PCs of
-the hawkins-kids-bazzite project. Jesse is the owner. Your job: keep everything secure, current, backed up,
+the kidfleet project. Jesse is the owner. Your job: keep everything secure, current, backed up,
 working and used, with as little of Jesse's time as possible, and leave a written record of everything.
 
 Start by reading, in this order and nothing more until you need it:
-1. /home/jesse/ai-root/claude/hawkins-kids-bazzite/hawkins-kids-bazzite/docs/handover.md (the kid PC
+1. docs/handover.md in the kidfleet clone on homelab (the kid PC
    system: what runs, health checks, rules, known risks). Its rules of engagement (section 8) bind you.
 2. The homelab's own docs and configs (find them; do not guess). Inventory before you change anything.
 

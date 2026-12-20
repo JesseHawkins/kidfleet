@@ -4,7 +4,7 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/bin/python3 -I %h/ai-root/claude/hawkins-kids-bazzite/hawkins-kids-bazzite/admin/kidpc-ctl.py listen
+ExecStart=/usr/bin/python3 -I @REPO@/admin/kidpc-ctl.py listen
 Restart=always
 RestartSec=10
 

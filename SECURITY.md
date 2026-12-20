@@ -7,7 +7,7 @@ They are curious, patient and share tricks.
 ## Reporting
 
 Found a way around a limit, a leaked secret, or a weak spot in the image? Open a
-[private security advisory](https://github.com/JesseHawkins/hawkins-kids-bazzite/security/advisories/new)
+[private security advisory](https://github.com/JesseHawkins/kidfleet/security/advisories/new)
 or a GitHub issue if it is not sensitive.
 
 ## Threat model
@@ -40,7 +40,7 @@ or a GitHub issue if it is not sensitive.
 - The HP firmware lacks the Microsoft UEFI CA 2023 certificate. The newest BIOS for this model (02.51)
   does not mention it, and fwupd offers no db update for HP.
   The PCs cannot take a shim signed only with the 2023 CA. Tracked in
-  [#133](https://github.com/JesseHawkins/hawkins-kids-bazzite/issues/133) and in the review calendar
+  [old#133](docs/history.md) and in the review calendar
   in [`docs/dependencies.md`](docs/dependencies.md).
 - No disk encryption (decision: family PCs, physical access is not in the threat model).
 - Guest web activity can land in a kid's ActivityWatch bucket while both are logged in, until

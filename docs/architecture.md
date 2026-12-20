@@ -20,7 +20,7 @@ flowchart TB
     direction LR
     PR[Pull request] --> CI[Checks + image build]
     CI -->|merge to main| BUILD[BlueBuild image<br/>signed with cosign]
-    BUILD --> GHCR[(ghcr.io<br/>hawkins-kids-bazzite)]
+    BUILD --> GHCR[(ghcr.io<br/>kidfleet)]
   end
   subgraph Homelab["Homelab (Fedora 45)"]
     direction LR
@@ -121,7 +121,7 @@ flowchart TB
 - `/usr` is read-only. Files a package puts under `/var` reach a PC only on a fresh install, so the
   image ships factory copies plus `tmpfiles.d`. Config a daemon rewrites in `/etc` is Ansible's job.
 - `bootloader-update.service` is skipped while bootupd has nothing to install. The firmware lacks
-  the Microsoft UEFI CA 2023 certificate ([#133](https://github.com/JesseHawkins/hawkins-kids-bazzite/issues/133)).
+  the Microsoft UEFI CA 2023 certificate ([old#133](docs/history.md)).
 
 ## 6. Hardware
 

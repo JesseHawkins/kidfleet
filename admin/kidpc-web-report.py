@@ -10,8 +10,8 @@ game on github.io or itch.io hides behind a shared domain. History has the page 
   python3 admin/kidpc-web-report.py --kid ada
 
 Read only. Nothing is changed on AdGuard or the PCs. Credentials come from the env file
-/srv/homelab/config/secrets/adguard.env (override with ADGUARD_ENV). They are never printed.
-History is copied to a private temp folder, read, and deleted. It needs `ssh jesse@kidpc-<kid>` with
+the AdGuard env file named in local/site.yml (override with ADGUARD_ENV). They are never printed.
+History is copied to a private temp folder, read, and deleted. It needs `ssh <admin>@<kid PC>` with
 passwordless sudo (build-sudo.yml, #30). A PC that is off is skipped with a warning. --no-history skips it.
 History is blind to private windows and to history the kid cleared. Check the DNS section for those.
 
@@ -46,8 +46,10 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LIST_FILE = ROOT / "admin/webgames-blocklist.txt"
-ENV_FILE = os.environ.get("ADGUARD_ENV", "/srv/homelab/config/secrets/adguard.env")
-KIDS = ("cleo", "ben", "ada")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import site_config as sc  # noqa: E402
+ENV_FILE = os.environ.get("ADGUARD_ENV", sc.SECRETS["adguard_env"])
+KIDS = tuple(sorted(sc.KIDS))
 
 # Two-part public suffixes we meet. Anything else is cut to the last two labels.
 SUFFIX2 = {"co.uk", "org.uk", "ac.uk", "com.au", "net.au", "co.nz", "co.jp", "com.br", "co.in", "com.mx", "co.za"}
@@ -142,7 +144,7 @@ def kid_ips():
     ips = {}
     for k in KIDS:
         try:
-            ips[socket.gethostbyname("kidpc-" + k)] = k
+            ips[socket.gethostbyname(sc.PCS[k])] = k
         except OSError:
             pass
     return ips
@@ -190,7 +192,7 @@ def fetch_history(kid, since):
     """Firefox history for one kid PC: (visits, views). Returns None if the PC is unreachable."""
     cmd = ("sudo -n bash -c 'cd /var/home/%s/.var/app/org.mozilla.firefox/config/mozilla/firefox/*.default-release "
            "&& tar c places.sqlite places.sqlite-wal 2>/dev/null'" % kid)
-    r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "jesse@kidpc-" + kid, cmd],
+    r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", sc.ssh(sc.PCS[kid]), cmd],
                        capture_output=True)
     if r.returncode != 0 or not r.stdout:
         return None

@@ -8,7 +8,7 @@ nobody sees. KWin keeps one layout per set of connected displays in each user's
 ~/.config/kwinoutputconfig.json (the login screen has its own). For every real monitor this PC has seen,
 this script writes the layout "monitor + plug": the monitor on at 0,0 as the main display (priority 1),
 the plug off. That is what KWin itself writes for `kscreen-doctor output.<plug>.disable` (checked on
-Ada, Dec 18). The layout "plug alone" stays KWin's default (on).
+one PC, Dec 18). The layout "plug alone" stays KWin's default (on).
 
 Runs as root at boot before the login screen (hawkins-dummy-display.service), when no KWin runs, so no
 running KWin overwrites the change. Changes nothing when the file already has the layout.

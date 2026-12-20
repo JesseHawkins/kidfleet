@@ -18,7 +18,7 @@
           Enabled: false
           Locked: true
         # Built-in VPN (IP Protection, Firefox 149+) off: it would skip the AdGuard DNS blocks.
-        # Ben opened its panel on Dec 14 (#84).
+        # A kid opened its panel on Dec 14 (#84).
         IPProtectionAvailable: false
         # YouTube Shorts, layer 1 of 3 (#82): no page load of a Shorts address (also a channel's
         # Shorts tab). No "proceed" button. Layers 2 and 3 are uBlock Origin below.
@@ -95,7 +95,7 @@
                 # navigation skips layer 1, and YouTube preloads Shorts, so a network filter
                 # does not stop them (tested Dec 14: no API call when a Short is opened).
                 filters:
-                  - "! YouTube Shorts (hawkins-kids-bazzite #82)"
+                  - "! YouTube Shorts (kidfleet old#82)"
                   - "www.youtube.com,m.youtube.com##ytd-shorts"
                   - "www.youtube.com,m.youtube.com##ytm-shorts-lockup-view-model"
                   - "www.youtube.com,m.youtube.com##a[href^=\"/shorts/\"]"

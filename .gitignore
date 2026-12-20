@@ -5,3 +5,5 @@ cosign.private
 *.iso-CHECKSUM
 local/
 __pycache__/
+/local
+CLAUDE.local.md

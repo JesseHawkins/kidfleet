@@ -25,7 +25,7 @@ Last read from the PCs and homelab: **Dec 19, 2026** (image `45.20261217`). Refr
 | Component | Installed | Source |
 | --- | --- | --- |
 | Base image | `ghcr.io/ublue-os/bazzite:stable` | `recipes/recipe.yml` (`image-version: stable`) |
-| Our image | `ghcr.io/jessehawkins/hawkins-kids-bazzite:latest`, 45.20261217 | Signed with cosign (`cosign.pub`) |
+| Our image | `ghcr.io/jessehawkins/kidfleet:latest`, 45.20261217 | Signed with cosign (`cosign.pub`) |
 | Fedora | 45 | Bazzite |
 | Kernel | 7.3.9-ogc1.1.fc45 | Bazzite |
 | KDE Plasma / KWin | 6.8.4 | Fedora |

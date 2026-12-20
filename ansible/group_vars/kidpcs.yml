@@ -4,11 +4,11 @@ timekpr_conf: /etc/timekpr/timekpr.conf
 timekpra_bin: /usr/bin/timekpra
 timekpr_user_dir: /var/lib/timekpr/config
 
-# Global daemon settings (/etc/timekpr/timekpr.conf). jesse is never tracked.
+# Global daemon settings (/etc/timekpr/timekpr.conf). The admin account is never tracked.
 timekpr_global:
   TIMEKPR_PLAYTIME_ENABLED: "True"
   TIMEKPR_PLAYTIME_ENHANCED_ACTIVITY_MONITOR_ENABLED: "True"
-  TIMEKPR_USERS_EXCL: "testtimekpr;gdm;gdm3;kdm;lightdm;mdm;lxdm;xdm;sddm;cdm;jesse"
+  TIMEKPR_USERS_EXCL: "testtimekpr;gdm;gdm3;kdm;lightdm;mdm;lxdm;xdm;sddm;cdm;{{ admin_user }}"
   # Seconds. At 0 time left the server sends one critical "0 seconds left" message every this many
   # seconds, all night while the PC is locked out. 60 (default) meant 60 per hour. 3600 means 1 per hour.
   TIMEKPR_FINAL_NOTIFICATION_TIME: "3600"

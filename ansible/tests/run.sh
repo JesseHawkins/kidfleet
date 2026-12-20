@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Offline test of timekpr.yml against tests/timekpra-mock (no PCs touched).
-# Mock reproduces kidpc-ben's 0.5.11 output, including --userinfo showing
+# Mock reproduces a kid PC's 0.5.11 output, including --userinfo showing
 # PLAYTIME_* booleans as False while the saved file has the real values.
 # Usage: bash ansible/tests/run.sh   (from anywhere)
 set -euo pipefail
@@ -8,6 +8,9 @@ cd "$(dirname "$0")/.."
 # House time: the PCs, homelab and the data files (school calendars, test windows) all use it.
 # CI runners are on UTC; without this, naive times in the tests shift by 8 hours.
 export TZ=America/Los_Angeles
+# Tests use the example site settings, never local/site.yml (real names stay out of test output).
+KIDFLEET_SITE="$(cd .. && pwd)/site.example.yml"
+export KIDFLEET_SITE
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export TK_STATE=$T/state.json TK_DIR=$T/cfg ANSIBLE_BECOME_ASK_PASS=False HAWKINS_CALENDARS=$PWD/calendars.example
 mkdir -p "$TK_DIR"
@@ -27,7 +30,7 @@ PY
 "$PWD/tests/timekpra-mock" --setlockouttype guest terminate
 : > "$TK_STATE.log"
 printf '[SESSION]\nTIMEKPR_USERS_EXCL = testtimekpr;gdm;gdm3;kdm;lightdm;mdm;lxdm;xdm;sddm;cdm\n[PLAYTIME]\nTIMEKPR_PLAYTIME_ENABLED = False\nTIMEKPR_PLAYTIME_ENHANCED_ACTIVITY_MONITOR_ENABLED = False\n' > "$T/timekpr.conf"
-printf '[kidpcs]\nlocalhost ansible_connection=local kid=ben ansible_python_interpreter=%s\n' "$(command -v python3)" > "$T/inv.ini"
+printf '[kidpcs]\nlocalhost ansible_connection=local kid=ben admin_user=admin ansible_python_interpreter=%s\n' "$(command -v python3)" > "$T/inv.ini"
 X=(-i "$T/inv.ini" -e @group_vars/kidpcs.yml -e ansible_become=false -e timekpra_bin="$PWD/tests/timekpra-mock"
    -e screentime_bin="$T/bin/hawkins-screentime" -e screentime_conf="$T/etc/screentime.json" -e screentime_unit_dir="$T/units" -e screentime_manage_systemd=false -e screentime_owner="$(id -un)"
    -e timekpr_conf="$T/timekpr.conf" -e timekpr_user_dir="$TK_DIR" -e timekpr_manage_service=false -e kid_quiet_manage=false)
@@ -39,7 +42,7 @@ out=$(ansible-playbook timekpr.yml "${X[@]}" --check 2>&1); grep -q 'failed=0' <
 [ -s "$TK_STATE.log" ] && grep -qv -- '--userinfo' "$TK_STATE.log" && fail "check mode sent set commands"
 r1=$(ansible-playbook timekpr.yml "${X[@]}" 2>&1 | recap); echo "run 1: $r1"; [[ $r1 == *"failed=0"* ]] || fail "run 1"
 r2=$(ansible-playbook timekpr.yml "${X[@]}" 2>&1 | recap); echo "run 2: $r2"; [[ $r2 == *"changed=0"* && $r2 == *"failed=0"* ]] || fail "run 2 not idempotent"
-grep -q '^TIMEKPR_USERS_EXCL = .*;jesse$' "$T/timekpr.conf" || fail "jesse not excluded"
+grep -q '^TIMEKPR_USERS_EXCL = .*;admin$' "$T/timekpr.conf" || fail "admin not excluded"
 python3 -I tests/test_school_calendar.py
 python3 -I tests/test_screentime.py
 python3 -I tests/test_webgames_dns.py
@@ -57,5 +60,6 @@ python3 -I tests/test_dummy_display.py
 python3 -I tests/test_task_args.py
 python3 -I tests/test_bootloader_pending.py
 python3 -I tests/test_evidence.py
+python3 -I tests/test_privacy_check.py
 test -s "$T/etc/screentime.json" || fail "screentime.json not written"
 echo "PASS"

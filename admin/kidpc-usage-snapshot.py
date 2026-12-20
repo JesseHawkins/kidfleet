@@ -17,7 +17,7 @@ What a day file holds (raw facts, no judgement):
             per game, Prism play seconds per instance, Lutris hours per game. Daily play time for
             a game = this day's counter minus the day before (needs two nightly runs).
 
-Usage (from homelab; needs ssh jesse@kidpc-<kid> with sudo -n, and ssh dns and ssh nas to read the AdGuard
+Usage (from homelab; needs ssh <admin>@<kid PC> with sudo -n, and ssh dns and ssh nas to read the AdGuard
   query log files, read only):
   kidpc-usage-snapshot.py collect               today and yesterday (the nightly timer runs this)
   kidpc-usage-snapshot.py collect --days 8      backfill: AdGuard has at most 7 days
@@ -41,7 +41,9 @@ from collections import Counter, defaultdict
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = pathlib.Path(os.environ.get("KIDPC_USAGE_DIR", ROOT / "local/usage"))
-KIDS = ("cleo", "ben", "ada")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import site_config as sc  # noqa: E402
+KIDS = tuple(sorted(sc.KIDS))
 # Admin tests run from a kid PC look like the kid. One line each: kid start end note (ISO, local time).
 TEST_WINDOWS = OUT / "test-windows.txt"
 # AdGuard query log files, read over ssh (origin Pi, replica container on the NAS).
@@ -390,7 +392,7 @@ def recent_from_api(server, after, ips):
 
 
 def run_remote(kid, first, last):
-    r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "jesse@kidpc-" + kid,
+    r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", sc.ssh(sc.PCS[kid]),
                         "sudo", "-n", "python3", "-", kid, first, last], input=REMOTE, capture_output=True, text=True,
                        timeout=600)
     if r.returncode != 0:

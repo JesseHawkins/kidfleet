@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Weekly report for both parents (#100): what each kid's week looked like, and up to 3 sales to try.
+"""Weekly report for the parents (#100): what each kid's week looked like, and up to 3 sales to try.
 
 Data: the credit engine on each PC keeps one file per user per day (/var/lib/hawkins-credits/days/, 60 days).
 `collect` copies the kids' files to local/credits/days/<kid>/<date>.json (gitignored), so a PC that is off
@@ -40,7 +40,9 @@ REPORTS = pathlib.Path(os.environ.get("KIDPC_REPORTS", LOCAL / "reports"))
 SENT = LOCAL / "credits/weekly-sent.json"
 ENV = LOCAL / "secrets/ntfy-kidpcs-ctl.env"
 CATALOG = ROOT / "catalog/software.yml"
-PCS = {"ben": "kidpc-ben", "ada": "kidpc-ada", "cleo": "kidpc-cleo"}
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import site_config as sc  # noqa: E402
+PCS = sc.PCS
 # Categories a sale could steer toward (learning and making). Games, tools and media players are left out.
 SHELL = {"app:plasmashell", "app:org.kde.plasmashell", "app:kwin_wayland", "app:?"}   # the desktop itself
 SALE_CATS = ("Art", "Music & Sound", "Animation", "Building & Designing", "Explore & Discover", "Books & Writing")
@@ -115,7 +117,7 @@ def collect():
         pass
     for kid, host in PCS.items():
         try:
-            r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "jesse@" + host,
+            r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", sc.ssh(host),
                                 "sudo -n python3 -I -"], input="KID = %r\n" % kid + REMOTE,
                                capture_output=True, text=True, timeout=60)
             got = json.loads(r.stdout)

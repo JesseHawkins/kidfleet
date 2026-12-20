@@ -11,6 +11,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     tmpfs: [/data, /config]
+    env_file: [../../local/wall.env]   # WALL_CLIENT_IP, from admin/kidfleet-setup.py
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro,Z
       - ../../local/wall:/srv:ro,z

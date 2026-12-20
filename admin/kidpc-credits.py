@@ -4,7 +4,7 @@
 The engine on each PC (ansible/files/hawkins-credits.py) reads /var/lib/hawkins-credits/inputs.json.
 This script builds that file from:
   local/calendars/              each kid's school calendar: breaks and holidays, same as the Timekpr schedule (#97)
-  local/credits/parents.json    what both parents set: awards, sick and free days, sales (gitignored)
+  local/credits/parents.json    what the parents set: awards, sick and free days, sales (gitignored)
 and copies it to every PC over ssh (each PC gets its kid's school days). The timer runs `push` every 5 minutes, so a PC that was off
 catches up. Every change command pushes at once.
 
@@ -31,9 +31,11 @@ import uuid
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "ansible/filter_plugins"))
 import school_calendar  # noqa: E402
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import site_config as sc  # noqa: E402
 
 DATA = pathlib.Path(os.environ.get("KIDPC_CREDITS_DATA", ROOT / "local/credits/parents.json"))
-PCS = {"ben": "kidpc-ben", "ada": "kidpc-ada", "cleo": "kidpc-cleo"}
+PCS = sc.PCS
 EXTRA = ["guest"]
 REMOTE = "/var/lib/hawkins-credits/inputs.json"
 KINDS = ("sick", "free", "school", "offday")
@@ -71,7 +73,7 @@ def build_inputs(d, today, kid):
 
 
 def ssh(host, cmd, data=None, timeout=20):
-    return subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "jesse@" + host, cmd],
+    return subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", sc.ssh(host), cmd],
                           input=data, capture_output=True, text=True, timeout=timeout)
 
 
@@ -144,11 +146,11 @@ def parse_date(text):
 
 
 def kids(name):
-    """Users a command applies to. 'all' is the three kids; guest (visitors, tests) only by name."""
+    """Users a command applies to. 'all' is every kid; guest (visitors, tests) only by name."""
     if name == "all":
         return list(PCS)
     if name not in PCS and name not in EXTRA:
-        raise SystemExit("unknown kid %r (ben, ada, cleo, guest, all)" % name)
+        raise SystemExit("unknown kid %r (%s, guest, all)" % (name, ", ".join(PCS)))
     return [name]
 
 

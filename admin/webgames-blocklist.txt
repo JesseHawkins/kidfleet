@@ -1,4 +1,4 @@
-# Web sites blocked on the three kid PCs (AdGuard, by client IP). Started Dec 6, 2026; filled Dec 14 (#82).
+# Web sites blocked on the kid PCs (AdGuard, by client IP). Started Dec 6, 2026; filled Dec 14 (#82).
 # Goal (Jesse): outside game time the PCs are tools to create and learn. No web games, no doom scrolling.
 # One entry per line. A domain covers all its subdomains. "#" starts a note.
 # Applied every minute by admin/kidpc-webgames-dns.py (homelab timer kidpc-webgames). Commit to main to change it.
@@ -312,7 +312,7 @@ blaze
 fdj_united
 
 [youtube-restricted]
-# Jesse, Dec 14 (#86). Moderate hides most horror and mature videos; learning videos still play.
+# Dec 14 (#86). Moderate hides most horror and mature videos; learning videos still play.
 moderate
 
 [fun-empty]

@@ -8,14 +8,17 @@
 #   kidpc-wall: every 5 minutes, renders the wall display picture into local/wall/ (#101).
 #   kidpc-weekly: 23:55 copies the day files from the PCs; Sundays 18:00 sends the weekly report (#100).
 #   kidpc-ctl (service, no timer): parent commands from the phone, ntfy topic kidpcs-ctl (#96).
+#   kidpc-tidyquest (service, no timer): chore ticks to ntfy approvals to FUN awards (#167).
 set -euo pipefail
 D="$HOME/.config/systemd/user"; S="$(cd "$(dirname "$0")" && pwd)/systemd"
 UNITS=(kidpc-schedule kidpc-webgames kidpc-infractions kidpc-usage-snapshot kidpc-credits kidpc-wall kidpc-weekly)
-SERVICES=(kidpc-ctl)
+SERVICES=(kidpc-ctl kidpc-tidyquest)
 case "${1:-}" in
   install) mkdir -p "$D"
-           for u in "${UNITS[@]}"; do cp "$S/$u".{service,timer} "$D"/; done
-           for u in "${SERVICES[@]}"; do cp "$S/$u.service" "$D"/; done
+           # Units name the repo as @REPO@: put in this clone's path.
+           REPO="$(cd "$S/../.." && pwd)"
+           for u in "${UNITS[@]}"; do sed "s|@REPO@|$REPO|g" "$S/$u.service" > "$D/$u.service"; cp "$S/$u.timer" "$D"/; done
+           for u in "${SERVICES[@]}"; do sed "s|@REPO@|$REPO|g" "$S/$u.service" > "$D/$u.service"; done
            systemctl --user daemon-reload
            for u in "${UNITS[@]}"; do systemctl --user enable --now "$u.timer"; done
            for u in "${SERVICES[@]}"; do systemctl --user enable "$u.service"; systemctl --user restart "$u.service"; done

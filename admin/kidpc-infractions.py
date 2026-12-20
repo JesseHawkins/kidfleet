@@ -32,6 +32,9 @@ import subprocess
 import sys
 import urllib.request
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import site_config as sc  # noqa: E402
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LIST_FILE = ROOT / "admin/webgames-blocklist.txt"
 NTFY_ENV = ROOT / "local/secrets/ntfy-kidpcs.env"
@@ -141,7 +144,7 @@ def message(kid, items):
 def evidence(kid, reason):
     """Ask the kid's PC for one screenshot of whoever is at the screen. Returns a line for the alert, or ''."""
     try:
-        r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "jesse@kidpc-" + kid,
+        r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", sc.ssh(sc.PCS[kid]),
                             "sudo -n /usr/local/libexec/hawkins-evidence @seat " + shlex.quote(reason[:250])],
                            capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError):

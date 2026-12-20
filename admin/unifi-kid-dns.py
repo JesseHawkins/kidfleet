@@ -3,16 +3,18 @@
 
 The gateway is a USG-Pro-4: UniFi traffic rules (v2 API) do not apply to it; LAN_IN rules do.
 Rule 2010 drops DNS (53, 853, TCP and UDP) from the kid PCs to any routed address. AdGuard
-(.250, .251) is on the same subnet, so lookups to it never pass the gateway. Rule 2011 drops all
+is on the same subnet, so lookups to it never pass the gateway. Rule 2011 drops all
 traffic from the kid PCs to well-known public DNS-over-HTTPS resolver addresses.
-Key: UNIFI_KEY in /srv/homelab/config/secrets/unifi.env (never printed).
+Key: UNIFI_KEY in the file secrets.unifi_env of local/site.yml (never printed). Gateway: network.unifi_url.
 
 Usage: python3 admin/unifi-kid-dns.py show | apply | remove
 """
-import json, ssl, sys, urllib.request
-key = [l.split("=",1)[1].strip() for l in open("/srv/homelab/config/secrets/unifi.env") if l.startswith("UNIFI_KEY=")][0]
+import json, os, ssl, sys, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import site_config as sc  # noqa: E402
+key = [l.split("=",1)[1].strip() for l in open(sc.SECRETS["unifi_env"]) if l.startswith("UNIFI_KEY=")][0]
 ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
-V1 = "https://192.0.2.242:11443/proxy/network/api/s/default/"
+V1 = sc.NET["unifi_url"].rstrip("/") + "/proxy/network/api/s/default/"
 def api(method, path, body=None):
     req = urllib.request.Request(V1 + path, method=method, data=None if body is None else json.dumps(body).encode(), headers={"X-API-KEY": key, "Content-Type": "application/json"})
     try:
@@ -21,7 +23,7 @@ def api(method, path, body=None):
         print("HTTP", e.code, e.read()[:500].decode(errors="replace")); sys.exit(1)
 P = "hawkins "
 GROUPS = {
-    P + "kid PCs": ("address-group", ["192.0.2.20", "192.0.2.21", "192.0.2.22"]),
+    P + "kid PCs": ("address-group", sorted(sc.IPS.values())),
     P + "DNS ports": ("port-group", ["53", "853"]),
     P + "public DNS resolvers": ("address-group", ["1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9", "149.112.112.112",
         "208.67.222.222", "208.67.220.220", "94.140.14.14", "94.140.15.15", "185.228.168.9", "185.228.169.9",

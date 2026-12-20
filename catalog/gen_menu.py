@@ -3,7 +3,7 @@
 
 Writes under files/system/ (copied into the image):
   etc/xdg/menus/plasma-applications.menu      kid menu (no System Administration), replaces the stock KDE tree
-  etc/xdg/menus/hawkins-admin-applications.menu  admin menu (with System Administration) for jesse
+  etc/xdg/menus/hawkins-admin-applications.menu  admin menu (with System Administration) for the admin account
   usr/share/desktop-directories/hawkins-*.directory   folder names, icons, text
   usr/share/applications/hawkins-*.desktop            one kid-named launcher per app
 
@@ -169,7 +169,7 @@ def build(doc):
 
     # Kids and guest (XDG_MENU_PREFIX=plasma-): no System Administration folder.
     files["etc/xdg/menus/plasma-applications.menu"] = menu_xml(kid_layout, kid_menus, "Kid menu.")
-    # Admin (jesse, XDG_MENU_PREFIX=hawkins-admin-, set by ansible/menu-admin.yml): everything.
+    # Admin (admin account, XDG_MENU_PREFIX=hawkins-admin-, set by ansible/menu-admin.yml): everything.
     files["etc/xdg/menus/hawkins-admin-applications.menu"] = menu_xml(top_layout, menus, "Admin menu.")
     return files
 

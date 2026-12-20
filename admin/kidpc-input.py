@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drive a kid PC's real screen for tests: keyboard, mouse, unlock, screenshots (#134).
 
-Usage (PC = ben, ada or cleo; the kid account has the same name):
+Usage (PC = a kid's name from local/site.yml; the kid account has the same name):
   python3 admin/kidpc-input.py start PC          start the input daemon (root only, stops itself after 1 h)
   python3 admin/kidpc-input.py stop PC           stop it and remove its socket
   python3 admin/kidpc-input.py wake PC           small mouse move: the screen wakes up
@@ -30,7 +30,9 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SECRETS = os.path.join(ROOT, "local", "secrets", "kid-passwords.env")
 SOCK = "/run/hawkins-ydotool.sock"
-PCS = ("ben", "ada", "cleo")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import site_config as sc  # noqa: E402
+PCS = sc.KIDS
 
 LETTERS = dict(zip("abcdefghijklmnopqrstuvwxyz", [30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16,
                                                    19, 31, 20, 22, 47, 17, 45, 21, 44]))
@@ -79,7 +81,7 @@ def press_script(names):
 
 
 def ssh(pc, command, stdin=None, check=True):
-    r = subprocess.run(["ssh"] + ([] if stdin is not None else ["-n"]) + ["jesse@kidpc-" + pc, command],
+    r = subprocess.run(["ssh"] + ([] if stdin is not None else ["-n"]) + [sc.ssh(sc.PCS[pc]), command],
                        input=stdin, capture_output=True, text=stdin is None or isinstance(stdin, str))
     if check and r.returncode:
         err = r.stderr if isinstance(r.stderr, str) else r.stderr.decode(errors="replace")

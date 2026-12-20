@@ -53,7 +53,7 @@ jobs:
         run: yamllint --strict .
       - name: Ansible syntax, every playbook
         working-directory: ansible
-        run: for p in *.yml; do ansible-playbook -i inventory.ini --syntax-check "$p" >/dev/null || exit 1; done
+        run: for p in *.yml; do ansible-playbook --syntax-check "$p" >/dev/null || exit 1; done
 
   secrets:
     name: Secret scan (full history)

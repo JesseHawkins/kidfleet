@@ -5,7 +5,7 @@
 #
 # Usage:
 #   ./kidpc-rebase.sh                  all PCs
-#   ./kidpc-rebase.sh kidpc-cleo       one PC (or several, space separated)
+#   ./kidpc-rebase.sh kidpc-ben        one PC (or several, space separated)
 #
 # Path per PC:
 #   stock Bazzite  -> rebase unverified -> reboot
@@ -14,10 +14,11 @@
 set -uo pipefail
 
 ### ================= EDIT THESE =================
-ADMIN_USER="jesse"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ADMIN_USER="$(python3 -I "$HERE/site_config.py" admin)"     # from local/site.yml
 SUDO_PW=""                       # leave empty to be prompted once
-IMAGE="ghcr.io/jessehawkins/hawkins-kids-bazzite:latest"
-ALL_PCS=(kidpc-ben kidpc-ada kidpc-cleo)
+IMAGE="${IMAGE:-ghcr.io/jessehawkins/kidfleet:latest}"
+read -ra ALL_PCS <<<"$(python3 -I "$HERE/site_config.py" pcs)"   # from local/site.yml
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-600}"   # seconds to wait for a PC to come back
 REBOOT_GRACE="${REBOOT_GRACE:-20}"    # seconds before polling after reboot
 POLL="${POLL:-5}"                     # seconds between polls

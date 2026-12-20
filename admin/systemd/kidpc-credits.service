@@ -3,4 +3,4 @@ Description=Send the fun credit inputs (calendar, awards, sick days, sales) to t
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 %h/ai-root/claude/hawkins-kids-bazzite/hawkins-kids-bazzite/admin/kidpc-credits.py push --quiet
+ExecStart=/usr/bin/python3 @REPO@/admin/kidpc-credits.py push --quiet

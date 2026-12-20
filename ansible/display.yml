@@ -19,7 +19,7 @@
         group: root
         mode: "0755"
 
-    - name: Config (plug EDID, KWin entry of the plug from Ada, users who get a layout before their first login)
+    - name: Config (plug EDID, KWin entry of the plug from one PC, users who get a layout before their first login)
       ansible.builtin.copy:
         dest: /etc/hawkins/dummy-display.json
         content: "{{ {'edid_ids': dummy_display_edid_ids, 'users': [kid] + timekpr_extra_users,

@@ -2,10 +2,10 @@
 """Print-ready wall schedule for the kids (black and white, large type, simple wording).
 
 Reads the times from ansible/group_vars/kidpcs.yml so the sheet never disagrees with the PCs.
-Writes docs/house-schedule.html. Make the PDF with headless Chrome:
+Writes local/house-schedule.html. Make the PDF with headless Chrome:
 
   python3 admin/make-schedule-sheet.py
-  google-chrome --headless --no-pdf-header-footer --print-to-pdf=docs/house-schedule.pdf docs/house-schedule.html
+  google-chrome --headless --no-pdf-header-footer --print-to-pdf=local/house-schedule.pdf local/house-schedule.html
 """
 import html
 import pathlib
@@ -14,7 +14,7 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VARS = ROOT / "ansible/group_vars/kidpcs.yml"
-OUT = ROOT / "docs/house-schedule.html"
+OUT = ROOT / "local/house-schedule.html"
 
 AXIS_START, AXIS_END = 7 * 60, 20 * 60  # the bar shows 7 AM to 8 PM
 DAYS = {1: "MON", 2: "TUE", 3: "WED", 4: "THU", 5: "FRI", 6: "SAT", 7: "SUN"}

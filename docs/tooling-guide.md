@@ -3,7 +3,15 @@
 Short list of the tools in this project and when to use each. Run everything from the repo root on
 homelab, as `jesse`. Details and decisions: `docs/plan.md`. Open work: GitHub issues.
 
-PCs: `kidpc-cleo` (.20), `kidpc-ben` (.21), `kidpc-ada` (.22). Kids: cleo, ben, ada.
+Kids, PCs and addresses: `local/site.yml` (gitignored). See them with `python3 admin/kidfleet-setup.py show`.
+Examples here use kids ada, ben and cleo on `kidpc-ada`, `kidpc-ben` and `kidpc-cleo`.
+
+## 0. Set up a clone for your home
+
+1. `python3 admin/kidfleet-setup.py init`, then edit `local/site.yml`.
+2. `python3 admin/kidfleet-setup.py apply`: writes `local/wall.env`, installs the pre-push privacy hook, checks DNS per PC.
+3. `bash admin/kidpc-schedule-timer.sh install`: the homelab timers run from this clone.
+4. Before a push the hook runs `python3 admin/privacy-check.py --history`. Run it by hand any time.
 
 ## 1. See what the kids did
 
@@ -142,9 +150,9 @@ Regular videos play. Kids cannot add Firefox extensions. Apply after a change:
 4. Chart for the wall:
    ```
    python3 admin/make-schedule-sheet.py
-   google-chrome --headless --no-pdf-header-footer --print-to-pdf=docs/house-schedule.pdf docs/house-schedule.html
+   google-chrome --headless --no-pdf-header-footer --print-to-pdf=local/house-schedule.pdf local/house-schedule.html
    ```
-   Print `docs/house-schedule.pdf` (B&W, letter landscape, one page).
+   Print `local/house-schedule.pdf` (B&W, letter landscape, one page).
 5. Commit the yml, html and pdf in one PR.
 
 School breaks and holidays (#97): one calendar file per school in `local/calendars/<school>.txt`

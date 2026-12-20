@@ -117,7 +117,7 @@ def build(fit=False):
     dark = ";".join(f"--{k}:{b}" for k, (_, b) in PALETTE.items())
     out.append(f'<svg xmlns="http://www.w3.org/2000/svg" {size} viewBox="0 0 {W} {H}" role="img" '
                'aria-labelledby="t d">')
-    out.append('<title id="t">How hawkins-kids-bazzite works</title>')
+    out.append('<title id="t">How kidfleet works</title>')
     out.append('<desc id="d">' + " ".join(f"{i}. {t}" for i, (_, t) in enumerate(STEPS, 1)) + "</desc>")
     out.append("<style>"
                f"svg{{{light};background:{v('bg')}}} @media (prefers-color-scheme: dark){{svg{{{dark}}}}} "

@@ -52,9 +52,8 @@ assert wg.scoped("|exact.example^", ips[:1]) == "|exact.example^$client=192.0.2.
 for skip in ("||m.icloud.com^$dnsrewrite=NXDOMAIN;;", "@@||ok.com^", "! note", "", "# x"):
     assert wg.scoped(skip, ips) is None, skip
 
-# Inventory.
-pcs = wg.kid_pcs((REPO / "ansible/inventory.ini").read_text())
-assert pcs == [("kidpc-ben", "ben"), ("kidpc-ada", "ada"), ("kidpc-cleo", "cleo")], pcs
+# Kid PCs come from the site settings (site.example.yml in tests).
+assert list(wg.sc.PCS.items()) == [("ben", "kidpc-ben"), ("ada", "kidpc-ada"), ("cleo", "kidpc-cleo")], wg.sc.PCS
 
 # Windows from the real group_vars. Monday in school: 16:15-19:30. Wednesday: 14:15-19:30.
 gv = yaml.safe_load((REPO / "ansible/group_vars/kidpcs.yml").read_text())

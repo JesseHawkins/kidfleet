@@ -16,7 +16,8 @@
 		respond "ok" 200
 	}
 	# The Kindle (static lease) and homelab itself. Everyone else gets 403.
-	@wall remote_ip 192.0.2.41 127.0.0.1
+	# WALL_CLIENT_IP comes from local/wall.env (admin/kidfleet-setup.py writes it from local/site.yml).
+	@wall remote_ip {$WALL_CLIENT_IP} 127.0.0.1
 	handle @wall {
 		root * /srv
 		header /api/display Content-Type application/json

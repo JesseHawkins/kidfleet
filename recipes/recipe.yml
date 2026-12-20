@@ -1,9 +1,9 @@
 ---
 # yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
 # image will be published to ghcr.io/<user>/<name>
-name: hawkins-kids-bazzite
+name: kidfleet
 # description will be included in the image's metadata
-description: Locked-down Bazzite KDE for the Hawkins kids' PCs
+description: Locked-down Bazzite KDE for kids' PCs, with screen time, rewards and parent tools (kidfleet)
 
 # the base image to build on top of (FROM) and the version tag to use
 # stock Bazzite KDE desktop image, Intel/AMD graphics

@@ -3,7 +3,7 @@
 #   22:50  reboot: the staged image and Flatpaks take effect. Skipped when held, when uupd still runs,
 #          or when the screen is unlocked (someone uses the PC; a late gift of time, for example).
 # Note: uupd.timer is Persistent. Moving it to 22:00 starts one update right away when 22:00 has passed today.
-# Hold tonight's reboot on one PC:  ssh jesse@kidpc-<name> 'sudo -n touch /run/hawkins-hold-reboot'
+# Hold tonight's reboot on one PC:  ssh <admin>@<kid PC> 'sudo -n touch /run/hawkins-hold-reboot'
 # Run from this folder:  ansible-playbook maintenance.yml [-l kidpc-ben] [--check]
 - name: Maintenance window
   hosts: kidpcs

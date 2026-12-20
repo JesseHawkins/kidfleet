@@ -16,7 +16,7 @@ body:
       description: Checks anyone can run. Prefer proof on a real PC over "CI is green".
       value: |
         - [ ] Offline tests pass: `bash ansible/tests/run.sh`
-        - [ ] Applied to Ben first, then all 3 PCs; second Ansible run `changed=0`
+        - [ ] Applied to one PC first, then all PCs; second Ansible run `changed=0`
         - [ ] Seen on the real screen (or the log line that proves it)
         - [ ] `docs/plan.md` updated if a decision or behavior changed
     validations:

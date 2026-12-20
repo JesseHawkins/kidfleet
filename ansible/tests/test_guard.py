@@ -12,7 +12,7 @@ spec = importlib.util.spec_from_file_location("guard", HERE.parent / "files/hawk
 g = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(g)
 
-# prefs.js parsing, with the real lines seen in Ben's profile on Dec 14.
+# prefs.js parsing, with the real lines seen in a kid's profile on Dec 14.
 prefs = g.read_prefs('user_pref("browser.ipProtection.enabled", true);\n'
                      'user_pref("browser.ipProtection.stateCache", "unauthenticated");\n'
                      'user_pref("browser.ipProtection.userEnableCount", 0);\n'
@@ -37,7 +37,7 @@ assert len(msgs) == 2 and "'active'" in msgs[0] and "turned on" in msgs[1], msgs
 assert g.vpn_alerts("ben", "p", on, on) == []
 assert g.vpn_alerts("ben", "p", None, dict(quiet, enables=4)) == []     # old count on first look: no alert
 
-# Timekpr log: the real lines of Ben's Stick Fight attempt (Dec 14, 11:23).
+# Timekpr log: the real lines of a kid's game attempt (Dec 14, 11:23).
 log = """2026-12-14 11:23:10.898188: --- start working on users ---
 2026-12-14 11:23:10.901947: get PlayTime for "ben", ena: True, acc: True, tim: -3
 2026-12-14 11:23:10.901961: killing 3 PT processes for uid "1000"

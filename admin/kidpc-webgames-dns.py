@@ -19,13 +19,13 @@ window edges, or after the list changes). adguardhome-sync (NAS) copies origin t
 10 minutes, so this script writes the replica too; the sync then finds the same section.
 
 Game windows: ansible/group_vars/kidpcs.yml and each kid's school calendar (local/calendars/), the same source the
-PCs get from timekpr.yml. Kid PCs: ansible/inventory.ini. Credentials: the homelab env file (never printed).
+PCs get from timekpr.yml. Kid PCs: local/site.yml. Credentials: the homelab env file (never printed).
 
 Usage:
   kidpc-webgames-dns.py            apply (the timer runs this)
   kidpc-webgames-dns.py --status   print windows, the managed section state and AdGuard's verdicts; change nothing
   kidpc-webgames-dns.py --dry-run [--at "2026-12-14 16:20"]   print the section that would be written
-  kidpc-webgames-dns.py --empty cleo   treat cleo's FUN as used up now (test; repeat for more kids)
+  kidpc-webgames-dns.py --empty ben    treat ben's FUN as used up now (test; repeat for more kids)
 
 FUN empty (#98): a kid the credit engine enforces (public json mode "enforce") whose FUN is 0 gets the
 [block] list and the [fun-empty] list (YouTube) at once, as $important rules, and that PC leaves the YouTube
@@ -50,7 +50,9 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ANSIBLE = ROOT / "ansible"
 LIST_FILE = ROOT / "admin/webgames-blocklist.txt"
-ENV_FILE = "/srv/homelab/config/secrets/adguard.env"
+sys.path.insert(0, str(ROOT / "admin"))
+import site_config as sc  # noqa: E402
+ENV_FILE = sc.SECRETS["adguard_env"]
 BEGIN = "! BEGIN hawkins-webgames"
 END = "! END hawkins-webgames"
 SECTIONS = ("block", "block-services", "always", "always-services", "youtube-restricted", "fun-empty", "ask")
@@ -124,23 +126,6 @@ def youtube_rules(entries):
     return ["|%s^$dnsrewrite=NOERROR;CNAME;%s" % (h, YT_MODES[entries[0]]) for h in YT_HOSTS]
 
 
-def kid_pcs(inventory_text):
-    """[(host, kid), ...] from the [kidpcs] group of inventory.ini."""
-    out, group = [], None
-    for line in inventory_text.splitlines():
-        line = line.split("#", 1)[0].strip()
-        if not line:
-            continue
-        if line.startswith("["):
-            group = line.strip("[]")
-        elif group == "kidpcs":
-            parts = line.split()
-            kid = dict(p.split("=", 1) for p in parts[1:] if "=" in p).get("kid")
-            if kid:
-                out.append((parts[0], kid))
-    return out
-
-
 def game_window(kid, now, group_vars, calendar_text, set_name=None):
     """(start, end) minutes for the kid's game window on now's day, or None (no games that day).
 
@@ -160,7 +145,7 @@ def fun_empty(kid, host, today, ssh_cat=None):
     """True when the credit engine enforces kid on host and the kid's FUN is used up today."""
     try:
         if ssh_cat is None:
-            r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "jesse@" + host,
+            r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", sc.ssh(host),
                                 "cat /var/lib/hawkins-credits/public/%s.json" % kid],
                                capture_output=True, text=True, timeout=15)
             text = r.stdout
@@ -196,7 +181,7 @@ def build_section(always_rules, window_rules, all_kids, blocked, rewrites=(), em
         BEGIN,
         "! ==============================================================================",
         "! SECTION 4: KID PCs, WEB BLOCK LIST (managed, do not edit)",
-        "! Rewritten by admin/kidpc-webgames-dns.py (hawkins-kids-bazzite repo) from",
+        "! Rewritten by admin/kidpc-webgames-dns.py (kidfleet repo) from",
         "! admin/webgames-blocklist.txt and AdGuard's blocked-service lists. Edits are overwritten.",
         "! ==============================================================================",
         "! Outside the game window now: %s. FUN used up: %s. Rules: %d always, %d outside the window, %d FUN empty, %d rewrites." % (
@@ -285,7 +270,7 @@ def main():
         sys.exit("no [block] or [always] domains in %s" % LIST_FILE)
 
     kids, blocked, report, empty = [], [], [], []
-    for host, kid in kid_pcs((ANSIBLE / "inventory.ini").read_text()):
+    for kid, host in sc.PCS.items():
         ip = socket.gethostbyname(host)  # fails loudly: never drop a kid from the rules by accident
         win = game_window(kid, now, group_vars, None, school.kid_school_schedule(kid, now.date()))
         out = outside_window(win, now)
