@@ -14,6 +14,8 @@ in the dated sections of [`docs/plan.md`](docs/plan.md).
   AdGuard, UniFi, ntfy, TidyQuest, the TRMNL Kindle wall) and the data between them, in 9 numbered steps.
   It follows the viewer's light or dark theme. A script draws it; CI checks the two match.
   Jesse chose the design in 5 A/B rounds. ([#181](https://github.com/JesseHawkins/hawkins-kids-bazzite/issues/181))
+- A full-screen version of the diagram that fits any browser window without scrolling; the README
+  diagram links to it. ([#183](https://github.com/JesseHawkins/hawkins-kids-bazzite/issues/183))
 
 ## [1.0.1] - 2026-12-19
 
