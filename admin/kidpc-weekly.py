@@ -24,9 +24,7 @@ import json
 import os
 import pathlib
 import re
-import subprocess
 import sys
-import urllib.request
 
 import yaml
 
@@ -37,10 +35,11 @@ PROPOSALS = pathlib.Path(os.environ.get("KIDPC_PROPOSALS", LOCAL / "credits/prop
 PARENTS = pathlib.Path(os.environ.get("KIDPC_CREDITS_DATA", LOCAL / "credits/parents.json"))
 WEB = pathlib.Path(os.environ.get("KIDPC_WEEKLY_WEB", LOCAL / "credits/web"))
 REPORTS = pathlib.Path(os.environ.get("KIDPC_REPORTS", LOCAL / "reports"))
-SENT = LOCAL / "credits/weekly-sent.json"
+SENT = pathlib.Path(os.environ.get("KIDPC_WEEKLY_SENT", LOCAL / "credits/weekly-sent.json"))
 ENV = LOCAL / "secrets/ntfy-kidpcs-ctl.env"
 CATALOG = ROOT / "catalog/software.yml"
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import kidlib  # noqa: E402
 import site_config as sc  # noqa: E402
 PCS = sc.PCS
 # Categories a sale could steer toward (learning and making). Games, tools and media players are left out.
@@ -102,11 +101,7 @@ def hm(secs):
 
 
 def save(path, data):
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
+    kidlib.write_private(path, json.dumps(data, indent=1, sort_keys=True) + "\n")
 
 
 def collect():
@@ -116,13 +111,11 @@ def collect():
     except (OSError, ValueError):
         pass
     for kid, host in PCS.items():
+        r = kidlib.ssh_run(host, "sudo -n python3 -I -", "KID = %r\n" % kid + REMOTE, timeout=60)
         try:
-            r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", sc.ssh(host),
-                                "sudo -n python3 -I -"], input="KID = %r\n" % kid + REMOTE,
-                               capture_output=True, text=True, timeout=60)
             got = json.loads(r.stdout)
-        except (ValueError, subprocess.TimeoutExpired):
-            print("%s: not reachable, kept what we have" % host)
+        except ValueError:
+            print("%s: %s, kept what we have" % (host, kidlib.ssh_problem(r) or "no usable answer"))
             continue
         for date, day in got["days"].items():
             save(DAYS / kid / (date + ".json"), day)
@@ -280,16 +273,13 @@ def build(end, today=None):
 
 
 def send(text, proposals, end):
-    env = dict(line.split("=", 1) for line in ENV.read_text().splitlines() if "=" in line and not line.startswith("#"))
+    env = kidlib.read_env(ENV)
     ctl = "%s/%s" % (env["NTFY_URL"].rstrip("/"), env["NTFY_CTL_TOPIC"])
     actions = "; ".join("http, Apply %d, %s, method=POST, headers.Authorization=Bearer %s, body=apply %d, clear=true"
                         % (p["n"], ctl, env["NTFY_BUTTON_TOKEN"], p["n"]) for p in proposals)
     body = text if len(text.encode()) < 3900 else text.encode()[:3880].decode(errors="ignore") + "\n(cut; full file on homelab)"
-    req = urllib.request.Request("%s/%s" % (env["NTFY_URL"].rstrip("/"), env["NTFY_TOPIC"]), data=body.encode(), method="POST",
-                                 headers={"Authorization": "Bearer " + env["NTFY_CTL_TOKEN"], "Title": "Weekly report, week to %s" % end.strftime("%b %-d"),
-                                          "Markdown": "yes", "Tags": "calendar", **({"Actions": actions} if actions else {})})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return r.status
+    return kidlib.ntfy_send(env, env["NTFY_CTL_TOKEN"], "Weekly report, week to %s" % end.strftime("%b %-d"), body,
+                            tags="calendar", actions=actions, markdown=True)
 
 
 def report(end, do_send):
@@ -307,6 +297,26 @@ def report(end, do_send):
     return 0
 
 
+def due(now):
+    """The Sunday whose report is due: the last one with 18:00 behind us."""
+    sunday = now.date() - dt.timedelta(days=(now.weekday() + 1) % 7)
+    if now < dt.datetime.combine(sunday, dt.time(18)):
+        sunday -= dt.timedelta(days=7)
+    return sunday
+
+
+def send_due(now):
+    """Send the report of the last Sunday once. A run that failed or was missed is made up by the next one."""
+    sunday = due(now)
+    try:
+        last = json.loads(SENT.read_text()).get("last") or ""
+    except (OSError, ValueError):
+        last = ""
+    if last < sunday.isoformat():
+        report(sunday, True)
+        save(SENT, {"last": sunday.isoformat()})
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -322,15 +332,7 @@ def main(argv=None):
     if a.cmd == "report":
         return report(dt.date.fromisoformat(a.end) if a.end else dt.date.today(), a.send)
     collect()
-    now = dt.datetime.now()
-    if now.weekday() == 6 and now.hour >= 18:
-        try:
-            sent = json.loads(SENT.read_text()).get("last")
-        except (OSError, ValueError):
-            sent = None
-        if sent != now.date().isoformat():
-            report(now.date(), True)
-            save(SENT, {"last": now.date().isoformat()})
+    send_due(dt.datetime.now())
     return 0
 
 

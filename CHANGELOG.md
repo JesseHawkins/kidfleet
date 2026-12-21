@@ -20,7 +20,22 @@ sections of [`docs/plan.md`](docs/plan.md).
   works from every worktree, and it stops the push when it cannot check. Run
   `python3 admin/kidfleet-setup.py apply` once to install the new hook.
 
+### Fixed
+- Phone commands and chores: a curly apostrophe or an emoji no longer stops the reply or the chore messages.
+- The credits ledger: two tools that write at the same time no longer lose a change. A broken ledger file stops
+  the command with a message; before, the next command replaced it with an empty one.
+- `kidpc-credits.py sale` refuses a pattern, date or kid name that the PCs cannot use.
+- The push to the PCs tells "not reachable" from a real failure, and a real failure makes the unit fail.
+- Blocked-site alerts: when one AdGuard server does not answer, the next run reads what it missed.
+- Weekly report: a report that failed or was missed on Sunday goes out with the next run.
+- `kidpc-sync.sh` no longer reports PASS when it cannot read a PC's status after the upgrade.
+- The phone listener waits before it connects again when the ntfy server closes the stream.
+
+### Changed
+- `admin/kidlib.py` holds the helpers that the homelab tools share: env files, private files, ntfy, ssh.
+
 ### Removed
+- `admin/drafts/`: `ansible/files/hawkins-kid-desktop.py` does that job.
 - The playbook task and settings for the Timekpr client's warning levels. That client has not started for the
   kids since Dec 17; the credit engine sends the warnings.
 

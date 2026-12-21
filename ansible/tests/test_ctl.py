@@ -1,11 +1,14 @@
 """Offline test of admin/kidpc-ctl.py (#96). Run: python3 -I ansible/tests/test_ctl.py"""
 import datetime as dt
+import http.server
 import importlib.util
 import json
 import os
 import pathlib
 import tempfile
+import threading
 import time
+import types
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 tmp = tempfile.mkdtemp()
@@ -15,7 +18,7 @@ os.environ["HAWKINS_CALENDARS"] = str(ROOT / "ansible/calendars.example")
 spec = importlib.util.spec_from_file_location("ctl", ROOT / "admin" / "kidpc-ctl.py")
 ctl = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ctl)
-ctl.kc.push = lambda d=None, quiet=False: print("kidpc-cleo: not reachable, the next push catches up") or 0
+ctl.kc.push = lambda quiet=False: print("kidpc-cleo: not reachable, the next push catches up") or 0
 ctl.kc.apply_schedule_now = lambda: print("schedule: applying now (about a minute)")  # never start the real job
 
 T = dt.date(2026, 12, 15)
@@ -53,7 +56,7 @@ assert "award KID|all MINUTES" in ctl.execute("help")
 d = json.load(open(os.environ["KIDPC_CREDITS_DATA"]))
 assert len(d["awards"]) == 1 and d["awards"][0]["seconds"] == 1800 and d["awards"][0]["note"] == "room cleaned"
 
-sent = []
+sent, real_post = [], ctl.post
 ctl.post = lambda env, title, body, prio=2: sent.append((title, body))
 state, now = {}, time.time()
 assert ctl.handle({}, {"event": "keepalive", "id": "k1"}, state, now) is None
@@ -83,4 +86,64 @@ try:
     raise AssertionError("apply takes one number")
 except ValueError:
     pass
+
+# A note may start with a dash; argparse must not take it for an option.
+r = ctl.execute("award ben 10 cleaned -room")
+assert r.startswith("Done: award 10 min for ben"), r
+assert ctl.execute("award -h 30").startswith("Not done: unknown kid"), "a kid name is never an option"
+# A PC that refuses the push is named in the reply: it is on, so waiting does not help.
+ctl.kc.push = lambda quiet=False: print("kidpc-ada: FAILED: sudo: a password is required") or 1
+assert "Saved, but not sent to kidpc-ada: FAILED: sudo" in ctl.execute("award ada 5")
+
+# The reply arrives when the command holds a character outside Latin-1 (phones type curly apostrophes).
+class Ntfy(http.server.BaseHTTPRequestHandler):
+    posts, gets = [], []
+
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        Ntfy.posts.append(self.headers["Title"].encode("latin-1").decode())
+        self.send_response(200)
+        self.end_headers()
+
+    def do_GET(self):                                        # a stream that ends at once, without an error
+        Ntfy.gets.append(1)
+        self.send_response(200)
+        self.end_headers()
+
+
+srv = http.server.HTTPServer(("127.0.0.1", 0), Ntfy)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+env = {"NTFY_URL": "http://127.0.0.1:%d" % srv.server_port, "NTFY_TOPIC": "kidpcs", "NTFY_CTL_TOPIC": "kidpcs-ctl",
+       "NTFY_CTL_TOKEN": "t"}
+ctl.post = real_post
+ctl.handle(env, {"event": "message", "id": "m9", "time": now, "message": "award ada 15 Cleaned Ada\u2019s room \U0001f9f9"}, state, now)
+assert Ntfy.posts == ["kidpcs-ctl: award ada 15 Cleaned Ada\u2019s room \U0001f9f9"], Ntfy.posts
+
+
+# listen waits after a clean end of the stream too, and waits longer each time.
+class Stop(Exception):
+    pass
+
+
+waits = []
+
+
+def fake_sleep(s):
+    waits.append(s)
+    if len(waits) == 4:
+        raise Stop
+
+
+envfile = pathlib.Path(tmp, "ctl.env")
+envfile.write_text("".join("%s=%s\n" % kv for kv in env.items()))
+ctl.ENV = envfile
+ctl.time = types.SimpleNamespace(sleep=fake_sleep, monotonic=time.monotonic, time=time.time)
+try:
+    ctl.listen()
+except Stop:
+    pass
+assert waits == [5, 10, 20, 40] and len(Ntfy.gets) == 4, (waits, len(Ntfy.gets))
 print("ctl tests: PASS")

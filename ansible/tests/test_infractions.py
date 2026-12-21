@@ -2,7 +2,9 @@
 """Tests for admin/kidpc-infractions.py (#86). No network: pure functions only."""
 import datetime as dt
 import importlib.util
+import json
 import pathlib
+import tempfile
 
 REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 spec = importlib.util.spec_from_file_location("inf", REPO / "admin/kidpc-infractions.py")
@@ -72,5 +74,33 @@ assert title == "ben: blocked 2 sites" and prio == 4, (title, prio)
 assert body.splitlines()[0] == "13:55 poki.com (Portals): blocked outside game time, 2 lookups", body
 assert "stake.com (Gambling): blocked all hours, 1 lookup" in body and "embeds" in body.splitlines()[-1]
 assert inf.message("cleo", found["cleo"])[:2] == ("cleo: blocked TikTok", 3)
+
+
+# A server that does not answer keeps its time: the next run reads what it blocked in the gap.
+start = now - dt.timedelta(minutes=10)
+log = {"ORIGIN": [], "REPLICA": [(now - dt.timedelta(minutes=5), "ben", "stake.com", True)]}
+down = {"REPLICA"}
+
+
+def fetch(since, which):
+    if which in down:
+        raise OSError("no answer")
+    return [row for row in log[which] if row[0] >= since]
+
+
+rows, since, errors = inf.read_blocked(fetch, {"ORIGIN": start, "REPLICA": start}, now)
+assert rows == [] and since == {"ORIGIN": now, "REPLICA": start} and len(errors) == 1, (since, errors)
+down.clear()
+rows, since, errors = inf.read_blocked(fetch, since, now + dt.timedelta(minutes=2))
+assert [r[2] for r in rows] == ["stake.com"] and not errors and len(set(since.values())) == 1, rows
+
+# The state file: none, the older form, and a broken one.
+inf.STATE_FILE = pathlib.Path(tempfile.mkdtemp()) / "state.json"
+assert inf.load_state(now) == {"since": {"ORIGIN": now, "REPLICA": now}, "sent": {}}
+inf.STATE_FILE.write_text(json.dumps({"since": start.isoformat(), "sent": {"ben|x": start.isoformat()}}))
+assert inf.load_state(now) == {"since": {"ORIGIN": start, "REPLICA": start}, "sent": {"ben|x": start.isoformat()}}
+for broken in ('{"since": "20', "[]", '{"since": 5}'):
+    inf.STATE_FILE.write_text(broken)
+    assert inf.load_state(now)["since"]["ORIGIN"] == now, broken
 
 print("infractions: PASS")

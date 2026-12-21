@@ -175,10 +175,10 @@ Troubleshooting:
 - `pam_unix ... setuid failed`: harmless.
 - `flatpak permission-show` through `machinectl shell` prints nothing even when set; check the db file.
 
-## Notes: terminal pins (parked)
+## Notes: terminal pins
 
-Hiding the Konsole menu entry does not remove its pins. Parked until the final start menu and
-taskbar layout is set. Drafts (tested offline only) in `admin/drafts/`.
+Hiding the Konsole menu entry does not remove its pins. `ansible/tasks/kid-desktop.yml` removes them for each
+user with `ansible/files/hawkins-kid-desktop.py`.
 
 | Pin | Default for new profiles (in /usr) | Per-user copy |
 | --- | --- | --- |

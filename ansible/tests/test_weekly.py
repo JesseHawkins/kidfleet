@@ -11,7 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 tmp = pathlib.Path(tempfile.mkdtemp())
 os.environ.update(KIDPC_WEEKLY_DAYS=str(tmp / "days"), KIDPC_PROPOSALS=str(tmp / "proposals.json"),
                   KIDPC_CREDITS_DATA=str(tmp / "parents.json"), KIDPC_REPORTS=str(tmp / "reports"),
-                  KIDPC_WEEKLY_WEB=str(tmp / "web"))
+                  KIDPC_WEEKLY_WEB=str(tmp / "web"), KIDPC_WEEKLY_SENT=str(tmp / "sent.json"))
 loader = importlib.machinery.SourceFileLoader("wk", str(ROOT / "admin/kidpc-weekly.py"))
 spec = importlib.util.spec_from_loader("wk", loader)
 wk = importlib.util.module_from_spec(spec)
@@ -73,4 +73,28 @@ assert wk.report(dt.date(2026, 12, 20), True) == 0
 saved = json.loads((tmp / "proposals.json").read_text())
 assert saved["week_end"] == "2026-12-20" and len(saved["items"]) == 3 and saved["applied"] == []
 assert oct((tmp / "reports" / "weekly-2026-12-20.md").stat().st_mode & 0o777) == "0o600"
+
+# The report of a Sunday is due from 18:00 and stays due until it was sent.
+D = dt.datetime
+assert wk.due(D(2026, 12, 20, 17, 59)) == dt.date(2026, 12, 13) and wk.due(D(2026, 12, 20, 18)) == dt.date(2026, 12, 20)
+assert wk.due(D(2026, 12, 21, 23, 55)) == dt.date(2026, 12, 20) == wk.due(D(2026, 12, 26, 9))
+wk.SENT, calls, broken = tmp / "sent.json", [], [True]
+
+
+def fake_report(end, do_send):
+    calls.append(end)
+    if broken[0]:
+        raise OSError("ntfy is down")
+
+
+wk.report = fake_report
+try:
+    wk.send_due(D(2026, 12, 20, 18))
+    raise AssertionError("a failed send must fail the run")
+except OSError:
+    pass
+broken[0] = False
+wk.send_due(D(2026, 12, 21, 23, 55))                         # Monday makes up for Sunday, with Sunday's date
+wk.send_due(D(2026, 12, 22, 23, 55))
+assert calls == [dt.date(2026, 12, 20)] * 2, calls
 print("weekly: PASS")
