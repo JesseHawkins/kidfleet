@@ -17,7 +17,7 @@ Usage:
   kidpc-tidyquest.py poll     one pass, print what happened
   kidpc-tidyquest.py status   what is pending and tracked
 
-Config (gitignored): local/secrets/tidyquest.env: TQ_URL, TQ_HOST (Host header for caddy-nas), TQ_USER, TQ_PASS
+Config (gitignored): local/secrets/tidyquest.env: TQ_URL, TQ_HOST (Host header, if TQ_URL is an address), TQ_USER, TQ_PASS
 (a TidyQuest admin account named bridge). ntfy settings come from local/secrets/ntfy-kidpcs-ctl.env.
 State: local/credits/tq-state.json.
 """

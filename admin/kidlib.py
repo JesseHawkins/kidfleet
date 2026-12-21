@@ -95,6 +95,18 @@ class _NamedHTTPS(urllib.request.HTTPSHandler):
         return self.do_open(Connection, req, context=self._context)
 
 
+def pinned_context(pem):
+    """A TLS context for a server with a self-signed certificate: it accepts only the certificate saved in pem.
+
+    The strict mode of Python 3.13 and later is off. It refuses certificates like UniFi's, which do not say if they
+    are a CA. The name is not checked, because the server is reached by its IP address.
+    """
+    context = ssl.create_default_context(cafile=str(pem))
+    context.verify_flags &= ~ssl.VERIFY_X509_STRICT
+    context.check_hostname = False
+    return context
+
+
 class AdGuard:
     """The API of one AdGuard Home server. which = "ORIGIN" or "REPLICA": the PCs use both.
 
