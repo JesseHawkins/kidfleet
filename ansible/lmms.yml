@@ -19,6 +19,14 @@
       - "2 Drum Pads.mmp"
       - "3 Band.mmp"
   tasks:
+    - name: No links on the way (root writes these files)
+      ansible.builtin.include_tasks: tasks/no-links.yml
+      vars:
+        nl_paths: "{{ [lmms_home ~ '/Documents', lmms_dir, lmms_dir ~ '/projects', lmms_dir ~ '/samples',
+                       lmms_dir ~ '/samples/soundfonts', lmms_dir ~ '/samples/soundfonts/GeneralUser-GS.sf2',
+                       lmms_dir ~ '/projects/README - MIDI controller.md']
+                      + (lmms_projects | map('regex_replace', '^', lmms_dir ~ '/projects/') | list) }}"
+
     - name: LMMS folders
       ansible.builtin.file:
         path: "{{ item }}"

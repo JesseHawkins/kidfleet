@@ -57,12 +57,6 @@
     - name: Game windows (per-minute timer)
       ansible.builtin.include_tasks: tasks/screentime-timer.yml
 
-    - name: Warning levels in each user's client config
-      ansible.builtin.include_tasks: tasks/timekpr-client.yml
-      loop: "{{ [kid] + timekpr_extra_users }}"
-      loop_control:
-        loop_var: tk_user
-
     - name: One voice, no stack (#139)
       ansible.builtin.include_tasks: tasks/kid-quiet.yml
       loop: "{{ [kid] + timekpr_extra_users }}"

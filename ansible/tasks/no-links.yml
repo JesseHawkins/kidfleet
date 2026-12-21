@@ -1,0 +1,21 @@
+---
+# Stop when one of nl_paths is a link. Used before root tasks that change files in a kid's home: with a link,
+# root would change the link's target instead. Give each folder on the way, from the home folder down.
+- name: Look for links on the way
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+  loop: "{{ nl_paths }}"
+  register: nl_stat
+  check_mode: false
+
+- name: Refuse to follow a link in a kid's home
+  ansible.builtin.assert:
+    that: not (item.stat.islnk | default(false))
+    fail_msg: "{{ item.item }} is a link. Look at it by hand before you run this again."
+    quiet: true
+  loop: "{{ nl_stat.results }}"
+  loop_control:
+    label: "{{ item.item }}"

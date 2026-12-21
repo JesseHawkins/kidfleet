@@ -5,6 +5,8 @@
 # - Menu search offers no app installs and runs no commands (#138), and does not list kid_hidden_apps.
 # For the PC's kid only: the login screen (Plasma Login) shows the kid's desktop wallpaper too.
 # The helper uses Plasma's own APIs when the session runs, else it edits the files (read at the next login).
+# The kid owns the files in their home folder: read and change them with the kid's rights (runuser), never as root,
+# and never put text from them into a shell command. `timeout` ends a task that waits for ever.
 - name: Kid desktop helper
   ansible.builtin.copy:
     src: hawkins-kid-desktop.py
@@ -29,6 +31,7 @@
   register: kd_run
   changed_when: kd_run.stdout == "changed"
   failed_when: kd_run.rc != 0 or kd_run.stdout == "failed"
+  timeout: 120
   when: not ansible_check_mode
 
 - name: Menu search of {{ q_user }} - no installs, no commands (#138)
@@ -46,6 +49,7 @@
     echo $out
   register: kd_search
   changed_when: kd_search.stdout == "changed"
+  timeout: 60
   when: not ansible_check_mode
 
 - name: Menu search of {{ q_user }} - hidden apps (NoDisplay copy of the desktop file)
@@ -61,7 +65,7 @@
       done
       [ -n "$src" ] || continue
       want=$(sed '/^NoDisplay=/d; /^X-KDE-Shortcuts=/d; 0,/^\[Desktop Entry\]/s//[Desktop Entry]\nNoDisplay=true/' "$src")
-      if [ "$(cat "$dir/$id" 2>/dev/null)" != "$want" ]; then
+      if [ "$(runuser -u {{ q_user }} -- cat "$dir/$id" 2>/dev/null)" != "$want" ]; then
         runuser -u {{ q_user }} -- mkdir -p "$dir"
         printf '%s\n' "$want" | runuser -u {{ q_user }} -- tee "$dir/$id" >/dev/null
         out=changed
@@ -79,7 +83,7 @@
     # and remove a test override from Dec 18.
     kga=/var/home/{{ q_user }}/.local/share/kglobalaccel
     for id in {{ kid_hidden_apps | join(' ') }}; do
-      if [ -f "$kga/$id" ]; then rm -f "$kga/$id"; out=changed; fi
+      if runuser -u {{ q_user }} -- test -f "$kga/$id"; then runuser -u {{ q_user }} -- rm -f "$kga/$id"; out=changed; fi
       if [ -S /run/user/$uid/bus ]; then
         G="runuser -u {{ q_user }} -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus gdbus call --session --dest org.kde.kglobalaccel"
         path=/component/$(echo "$id" | tr '.-' '__')
@@ -93,6 +97,7 @@
     echo $out
   register: kd_hide
   changed_when: kd_hide.stdout == "changed"
+  timeout: 120
   when: not ansible_check_mode
 
 - name: Restart plasmashell of {{ q_user }} when Favorites changed (the start menu caches them until it restarts)
@@ -112,22 +117,26 @@
     argv: [runuser, -u, "{{ q_user }}", --, /usr/local/libexec/hawkins/hawkins-kid-desktop, wallpaper]
   register: kd_wall
   changed_when: false
+  timeout: 60
   when: q_user == kid and not ansible_check_mode   # the helper is not installed in a first check run
 
 - name: Login screen shows {{ q_user }}'s wallpaper (Plasma Login reads /etc/plasmalogin.conf)
   ansible.builtin.shell: |
     set -e
-    want='{{ kd_wall.stdout }}'
     k() { kreadconfig6 --file /etc/plasmalogin.conf --group Greeter --group Wallpaper --group org.kde.image --group General --key "$1"; }
-    w() { kwriteconfig6 --file /etc/plasmalogin.conf --group Greeter --group Wallpaper --group org.kde.image --group General --key "$1" "$want"; }
+    w() { kwriteconfig6 --file /etc/plasmalogin.conf --group Greeter --group Wallpaper --group org.kde.image --group General --key "$1" "$WANT"; }
     out=same
     for key in Image PreviewImage; do
-      if [ "$(k $key)" != "$want" ]; then w $key; out=changed; fi
+      if [ "$(k $key)" != "$WANT" ]; then w $key; out=changed; fi
     done
     echo $out
+  environment:
+    WANT: "{{ kd_wall.stdout }}"      # the kid's own setting: only ever data, never part of the script
   register: kd_login
   changed_when: kd_login.stdout == "changed"
   when:
     - q_user == kid
     - not ansible_check_mode
-    - kd_wall.stdout is match('file:///usr/share/')   # the login screen user cannot read a home folder
+    # The login screen user cannot read a home folder, so only a wallpaper from the image counts.
+    - kd_wall.stdout is match('file:///usr/share/[A-Za-z0-9._/%+, -]+$')
+    - "'..' not in kd_wall.stdout"

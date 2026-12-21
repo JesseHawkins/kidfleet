@@ -1,0 +1,19 @@
+---
+# Shared by credits.yml, guard.yml and display.yml: the folder for helpers, and the module their root scripts
+# import to read files that a kid can change. Runs before the script that imports it.
+- name: Folders for the root scripts and their config
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [/usr/local/libexec/hawkins, /etc/hawkins]
+
+- name: Module to read kid-owned files safely
+  ansible.builtin.copy:
+    src: hawkins_safe.py
+    dest: /usr/local/libexec/hawkins/hawkins_safe.py
+    owner: root
+    group: root
+    mode: "0644"

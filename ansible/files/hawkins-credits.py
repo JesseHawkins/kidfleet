@@ -24,7 +24,9 @@ Files:
 import datetime as dt
 import fcntl
 import glob
+import itertools
 import json
+import math
 import os
 import pwd
 import re
@@ -34,6 +36,9 @@ import subprocess
 import sys
 import urllib.parse
 import urllib.request
+
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), "/usr/local/libexec/hawkins"]
+from hawkins_safe import read_file  # noqa: E402
 
 CONF = os.environ.get("HAWKINS_CREDITS_CONF", "/etc/hawkins/credits.json")
 VAR = os.environ.get("HAWKINS_CREDITS_VAR", "/var/lib/hawkins-credits")
@@ -48,6 +53,7 @@ ASK_MAX = 2          # asks for more FUN a kid can send a day (#95)
 NTFY_ENV = "/etc/hawkins/ntfy.env"                # pub-kidpcs: write kidpcs (guard.yml)
 BUTTON_ENV = "/etc/hawkins/ntfy-buttons.env"      # btn-kidpcs: write kidpcs-ctl, for the answer buttons
 BIG = 86400
+AW_MAX = 16 << 20    # bytes: longest answer read from a watcher
 
 # ---------------------------------------------------------------------------------------------
 # Pure part: rules, calendar, ledger, classification. Unit tested (ansible/tests/test_credits.py).
@@ -335,18 +341,17 @@ STEAM_ROOTS = (".local/share/Steam", ".steam/steam", ".var/app/com.valvesoftware
 STEAM_KEY = re.compile(r"(?:steam:|app:steam_app_)(\d+)")
 
 
-def steam_titles(home):
-    """{appid: title} from the Steam library manifests in this home (#145)."""
+def steam_titles(home, uid=None):
+    """{appid: title} from the Steam library manifests in this home (#145). The kid owns these files."""
     out = {}
     for root in STEAM_ROOTS:
-        for path in glob.glob(os.path.join(home, root, "steamapps", "appmanifest_*.acf")):
+        for path in itertools.islice(glob.iglob(os.path.join(home, root, "steamapps", "appmanifest_*.acf")), 1000):
             try:
-                with open(path, errors="replace") as f:
-                    m = re.search(r'"name"\s+"([^"]+)"', f.read())
+                m = re.search(r'"name"\s+"([^"]+)"', read_file(path, 1 << 20, uid).decode("utf-8", "replace"))
             except OSError:
                 continue
             if m:
-                out[re.sub(r"\D", "", os.path.basename(path))] = m.group(1)
+                out[re.sub(r"\D", "", os.path.basename(path))] = " ".join(m.group(1).split())
     return out
 
 
@@ -423,14 +428,14 @@ def process_running(uid, names):
 
 def sessions(user):
     """(has_session, active_unlocked) for the user's graphical sessions."""
-    out = subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True).stdout
+    out = subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True, timeout=10).stdout
     has = active = False
     for line in out.splitlines():
         f = line.split()
         if len(f) < 3 or f[2] != user:
             continue
         props = subprocess.run(["loginctl", "show-session", f[0], "-p", "Class", "-p", "Active", "-p", "LockedHint",
-                                "-p", "Type"], capture_output=True, text=True).stdout
+                                "-p", "Type"], capture_output=True, text=True, timeout=10).stdout
         p = dict(x.split("=", 1) for x in props.splitlines() if "=" in x)
         if p.get("Class") != "user" or p.get("Type") not in ("wayland", "x11"):
             continue
@@ -446,7 +451,7 @@ def aw_port(uid, conf):
 
 def aw_genuine(port, exe):
     """True when the process listening on the port runs the real awatcher binary."""
-    out = subprocess.run(["ss", "-ltnpH", "sport = :%d" % port], capture_output=True, text=True).stdout
+    out = subprocess.run(["ss", "-ltnpH", "sport = :%d" % port], capture_output=True, text=True, timeout=10).stdout
     for pid in re.findall(r"pid=(\d+)", out):
         try:
             if os.path.realpath("/proc/%s/exe" % pid) == os.path.realpath(exe):
@@ -456,11 +461,31 @@ def aw_genuine(port, exe):
     return False
 
 
+def aw_json(url):
+    with urllib.request.urlopen(url, timeout=3) as r:
+        return json.loads(r.read(AW_MAX))
+
+
+def aw_event(e):
+    """(start, end, {app, title}) of one watcher event. ValueError on data a watcher would not write.
+
+    The kid's own programs can write to this server, so the types are not a given.
+    """
+    data = e.get("data") or {}
+    dur = float(e.get("duration") or 0)
+    if not isinstance(data, dict) or not math.isfinite(dur):
+        raise ValueError("odd watcher event")
+    for key in ("app", "title", "status"):
+        if not isinstance(data.get(key) or "", str):
+            raise ValueError("odd watcher event: %s is not text" % key)
+    a = dt.datetime.fromisoformat(e["timestamp"]).timestamp()
+    return a, a + dur, dict(data, app=data.get("app") or "", title=data.get("title") or "")
+
+
 def aw_events(port, t0, t1):
     """(windows, afk) events overlapping [t0, t1] from the user's awatcher, epoch seconds."""
     base = "http://127.0.0.1:%d/api/0/buckets/" % port
-    with urllib.request.urlopen(base, timeout=3) as r:
-        buckets = list(json.load(r))
+    buckets = list(aw_json(base))
     q = urllib.parse.urlencode({"start": dt.datetime.fromtimestamp(t0 - 5, dt.timezone.utc).isoformat(),
                                 "end": dt.datetime.fromtimestamp(t1 + 5, dt.timezone.utc).isoformat()})
     out = {}
@@ -468,10 +493,7 @@ def aw_events(port, t0, t1):
         bid = next((b for b in buckets if b.startswith("aw-watcher-%s_" % kind)), None)
         evs = []
         if bid:
-            with urllib.request.urlopen(base + urllib.parse.quote(bid) + "/events?" + q, timeout=3) as r:
-                for e in json.load(r):
-                    a = dt.datetime.fromisoformat(e["timestamp"]).timestamp()
-                    evs.append((a, a + float(e.get("duration", 0)), e.get("data", {})))
+            evs = [aw_event(e) for e in aw_json(base + urllib.parse.quote(bid) + "/events?" + q)]
         out[kind] = evs
     return out["window"], out["afk"], any(b.startswith("aw-watcher-window_") for b in buckets)
 
@@ -607,8 +629,7 @@ def ask_files(user, uid):
             if not stat.S_ISREG(st.st_mode) or st.st_uid != uid:
                 os.remove(path)
                 continue
-            with open(path, "rb") as f:
-                text = f.read(600).decode("utf-8", "replace")
+            text = read_file(path, 600, uid).decode("utf-8", "replace")
         except OSError:
             continue
         out.append((path, " ".join(text.split())[:200]))
@@ -705,8 +726,9 @@ def run_user(conf, inputs, user, now, kills=None):
             wins, afk, ok = aw_events(port, t0, t1)
             aw_ok = ok
             focus = focus_seconds(wins, afk, t0, t1) if active else []
-        except (OSError, ValueError, KeyError) as err:
-            note = str(err)[:120]
+        except Exception as err:  # noqa: BLE001 (any trouble with the kid's watcher counts as "watcher down")
+            aw_ok, focus = False, []
+            note = (str(err) or repr(err))[:120]
     browser = has_session and process_running(uid, set(conf.get("browser_procs", ["firefox", "firefox-bin"])))
     if has_session and not aw_ok and step > 0:
         led["aw_down"] += step
@@ -816,7 +838,7 @@ def run_user(conf, inputs, user, now, kills=None):
         "fun_window": "%02d:%02d-%02d:%02d" % (divmod(w[0], 60) + divmod(w[1], 60)) if w else None,
         "playing": games, "awatcher_ok": aw_ok, "aw_down_today": round(led["aw_down"]),
         "top": top_items(led["items"]),
-        "names": item_names(led["items"], steam_titles(home)),
+        "names": item_names(led["items"], steam_titles(home, uid)),
         "sales": [{"note": s.get("note", ""), "rate": s.get("rate"), "meter": s.get("meter", "fun")}
                   for s in inputs.get("sales") or [] if s.get("from", "") <= today <= (s.get("to") or "9999")
                   and ("*" in (s.get("users") or ["*"]) or user in s.get("users", []))],
@@ -856,9 +878,9 @@ def main():
         for user in conf.get("users", []):
             try:
                 run_user(conf, inputs, user, now, kills)
-            except (KeyError, ValueError, OSError, subprocess.SubprocessError) as err:
-                print("%s: %s" % (user, err), file=sys.stderr)
-                log(now, {"user": user, "error": str(err)[:200]})
+            except Exception as err:  # noqa: BLE001 (one user's trouble must not stop the next user's meter)
+                print("%s: %r" % (user, err), file=sys.stderr)
+                log(now, {"user": user, "error": repr(err)[:200]})
                 status = 1
         prune_logs(now)
     return status

@@ -172,6 +172,9 @@
       when: not ansible_check_mode and kid in aw_logged_in.stdout_lines and (aw_web_units is changed or aw_web_link is changed)
       changed_when: true
 
+    - name: Module to read kid-owned files safely
+      ansible.builtin.include_tasks: tasks/safe-files.yml
+
     - name: Credit engine
       ansible.builtin.copy:
         src: hawkins-credits.py
@@ -239,12 +242,6 @@
         path: /usr/local/share/applications/hawkins-my-screen-time.desktop
         state: absent
       when: not (credits_kid_ui | bool)
-
-    - name: "Old desktop-icon launcher is gone (Plasma shows no desktop icons, #137)"
-      ansible.builtin.file:
-        path: "/var/home/{{ item }}/Desktop/my-screen-time.desktop"
-        state: absent
-      loop: "{{ credits_users }}"
 
     - name: Kid's uid, for the taskbar pin
       ansible.builtin.getent:

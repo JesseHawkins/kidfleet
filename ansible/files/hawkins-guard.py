@@ -27,7 +27,11 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
+
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), "/usr/local/libexec/hawkins"]
+from hawkins_safe import read_file  # noqa: E402
 
 CONF = os.environ.get("HAWKINS_GUARD_CONF", "/etc/hawkins/guard.json")
 EVIDENCE_BIN = os.environ.get("HAWKINS_EVIDENCE_BIN", "/usr/local/libexec/hawkins-evidence")
@@ -50,11 +54,11 @@ def read_prefs(text):
         raw = m.group(2).strip()
         if raw in ("true", "false"):
             val = raw == "true"
-        elif re.fullmatch(r"-?\d+", raw):
+        elif re.fullmatch(r"-?\d{1,18}", raw):
             val = int(raw)
         else:
             try:
-                val = json.loads(raw)
+                val = json.loads(raw) if raw.startswith('"') else raw
             except ValueError:
                 val = raw
         out[m.group(1)] = val
@@ -64,9 +68,10 @@ def read_prefs(text):
 def vpn_signals(prefs, signed_in):
     """The VPN facts that matter, as a plain dict (compared between runs)."""
     state = prefs.get("browser.ipProtection.stateCache", "")
+    count = prefs.get("browser.ipProtection.userEnableCount", 0)
     return {
         "state": state if isinstance(state, str) else str(state),
-        "enables": int(prefs.get("browser.ipProtection.userEnableCount", 0) or 0),
+        "enables": count if isinstance(count, int) else 0,      # the kid can write any type here
         "enabled_by_user": bool(prefs.get("browser.ipProtection.userEnabled", False)),
         "account": bool(signed_in),
     }
@@ -147,9 +152,12 @@ def load_json(path, default):
 
 
 def save_json(path, data):
+    """Root only: the state says what the guard noticed."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    os.chmod(os.path.dirname(path), 0o700)
     tmp = path + ".tmp"
-    with open(tmp, "w") as f:
+    with open(tmp, "w", opener=lambda p, flags: os.open(p, flags, 0o600)) as f:
+        os.chmod(tmp, 0o600)
         json.dump(data, f, indent=1, sort_keys=True)
     os.replace(tmp, path)
 
@@ -163,10 +171,15 @@ def read_env(path):
     return env
 
 
+def header(text):
+    """Text for an HTTP header: one line, UTF-8 bytes as ntfy expects. A game's name can hold anything."""
+    return "".join(c if c.isprintable() else " " for c in text).encode("utf-8", "replace").decode("latin-1")
+
+
 def send(env, msg):
     req = urllib.request.Request(
         "%s/%s" % (env["NTFY_URL"].rstrip("/"), env["NTFY_TOPIC"]), data=msg["body"].encode(),
-        headers={"Authorization": "Bearer " + env["NTFY_TOKEN"], "Title": msg["title"].encode("utf-8").decode("latin-1"),
+        headers={"Authorization": "Bearer " + env["NTFY_TOKEN"], "Title": header(msg["title"]),
                  "Priority": str(msg["priority"]), "Tags": msg.get("tags", "")})
     with urllib.request.urlopen(req, timeout=15) as r:
         return r.status == 200
@@ -270,16 +283,20 @@ def check_vpn(conf, state, alerts):
         del seen[key]  # profile deleted
     for user in conf.get("users", []):
         try:
-            home = pwd.getpwnam(user).pw_dir
+            pw = pwd.getpwnam(user)
         except KeyError:
             continue
+        home = pw.pw_dir
         for prefs_js in sorted(glob.glob(home + "/.var/app/org.mozilla.firefox/config/mozilla/firefox/*/prefs.js")
                                + glob.glob(home + "/.var/app/org.mozilla.firefox/.mozilla/firefox/*/prefs.js")
                                + glob.glob(home + "/.mozilla/firefox/*/prefs.js")):
             prof = os.path.dirname(prefs_js)
             try:
-                prefs = read_prefs(open(prefs_js, encoding="utf-8", errors="replace").read())
-            except OSError:
+                prefs = read_prefs(read_file(prefs_js, owner=pw.pw_uid).decode("utf-8", "replace"))
+            except FileNotFoundError:
+                continue
+            except (OSError, ValueError) as e:      # one odd profile must not hide the others
+                print("%s: Firefox profile not checked: %s" % (user, e), file=sys.stderr)
                 continue
             new = vpn_signals(prefs, os.path.exists(os.path.join(prof, "signedInUser.json")))
             key = "%s|%s" % (user, prof)
@@ -315,9 +332,13 @@ def check_games(conf, state, alerts):
     starts = steam_starts(jr)
     names = {}
     for acf in glob.glob("/home/*/.local/share/Steam/steamapps/appmanifest_*.acf") + glob.glob("/home/*/.steam/steam/steamapps/appmanifest_*.acf"):
-        m = re.search(r'"name"\s+"([^"]+)"', open(acf, errors="replace").read())
-        if m:
-            names[re.search(r"appmanifest_(\d+)", acf).group(1)] = m.group(1)
+        try:
+            m = re.search(r'"name"\s+"([^"]+)"', read_file(acf, 1 << 20).decode("utf-8", "replace"))
+        except OSError:
+            continue
+        num = re.search(r"appmanifest_(\d+)", acf)
+        if m and num:
+            names[num.group(1)] = " ".join(m.group(1).split())
     users = {p.pw_uid: p.pw_name for p in pwd.getpwall()}
     recent = state.setdefault("games", {})
     now = time.time()
@@ -372,16 +393,20 @@ def main():
         env = read_env(NTFY_ENV)
     except OSError:
         env = None
-    left = []
-    for m in outbox:
+    state["outbox"] = outbox[-50:]
+    save_json(STATE, state)             # before sending: a run that dies here must not read the same logs again
+    left, down = [], False
+    for m in state["outbox"]:
         print("%s [p%d] %s: %s" % (conf["pc"], m["priority"], m["title"], m["body"]))
         try:
-            if not env or not send(env, m):
-                raise OSError("no ntfy config" if not env else "ntfy refused")
-        except OSError as e:
+            if down or not env or not send(env, m):
+                raise OSError("ntfy does not answer" if down else "ntfy refused" if env else "no ntfy config")
+        except Exception as e:  # noqa: BLE001 (one bad message must not stop the others)
             print("not sent, will retry: %s" % e, file=sys.stderr)
             left.append(m)
-    state["outbox"] = left[-50:]
+            # No answer at all (not an HTTP error): do not wait 15 s for each of the other messages too.
+            down = down or (isinstance(e, OSError) and not isinstance(e, urllib.error.HTTPError))
+    state["outbox"] = left
     save_json(STATE, state)
 
 

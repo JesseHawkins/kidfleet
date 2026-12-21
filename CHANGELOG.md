@@ -10,6 +10,16 @@ sections of [`docs/plan.md`](docs/plan.md).
 
 ## [Unreleased]
 
+### Security
+- The scripts and playbooks that run as root on the PCs treat every file in a kid's home as untrusted input:
+  a shared module (`hawkins_safe.py`) reads such files, and per-user tasks work with the kid's own rights.
+- The credit engine and the guard keep running for every user when one user's data is damaged or odd. Data
+  that a watcher would not write counts as "watcher down". The guard and the display helper have time limits.
+
+### Removed
+- The playbook task and settings for the Timekpr client's warning levels. That client has not started for the
+  kids since Dec 17; the credit engine sends the warnings.
+
 ## [2.0.0] - 2026-12-20
 
 The repository is now public as **kidfleet**, anonymized for that purpose. The history from

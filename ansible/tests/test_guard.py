@@ -132,4 +132,50 @@ with tempfile.TemporaryDirectory() as d:
     assert alerts == [], "just booted: engine not stale yet"
     run(state, alerts, 0, ok=True, fresh=False); run(state, alerts, 60, ok=True, fresh=False)
     assert [a["title"] for a in alerts] == ["kidpc-test: screen-time engine stopped"] and alerts[0]["priority"] == 4, alerts
+# --- odd data from a kid's own files must not stop the guard ---
+assert g.read_prefs('user_pref("a", %s);\nuser_pref("b", 7);\nuser_pref("c", [[[[);\n' % ("9" * 5000))["b"] == 7
+assert g.vpn_signals({"browser.ipProtection.userEnableCount": "x"}, False)["enables"] == 0
+title = g.header("ben tried to play Evil\r\nPriority: 5 caf\u00e9")
+assert "\n" not in title and "\r" not in title and title.encode("latin-1").decode() == "ben tried to play Evil  Priority: 5 caf\u00e9"
+with tempfile.TemporaryDirectory() as d:
+    home = pathlib.Path(d, "home")
+    for prof in ("0odd", "real"):
+        (home / ".mozilla/firefox" / prof).mkdir(parents=True)
+    os.mkfifo(home / ".mozilla/firefox/0odd/prefs.js")
+    (home / ".mozilla/firefox/real/prefs.js").write_text('user_pref("browser.ipProtection.userEnabled", true);\n')
+    real_pw, me = g.pwd.getpwnam, g.pwd.getpwuid(os.getuid())
+    g.pwd.getpwnam = lambda u: type(me)((u, "x", me.pw_uid, me.pw_gid, "", str(home), ""))
+    try:
+        alerts = []
+        g.check_vpn({"users": ["ben"]}, {}, alerts)
+    finally:
+        g.pwd.getpwnam = real_pw
+    assert len(alerts) == 1 and "profile real" in alerts[0]["body"], alerts
+
+    # Sending: a message that raises stays, the next one still goes; without an answer from ntfy all of them stay.
+    conf = pathlib.Path(d, "guard.json"); conf.write_text(json.dumps({"pc": "kidpc-test", "users": []}))
+    env = pathlib.Path(d, "ntfy.env"); env.write_text("NTFY_URL=http://127.0.0.1:9\nNTFY_TOPIC=t\nNTFY_TOKEN=x\n")
+    state = pathlib.Path(d, "var/state.json")
+    msgs = [{"title": n, "body": "", "priority": 3, "t": g.time.time()} for n in ("bad", "good", "last")]
+    g.CONF, g.STATE, g.NTFY_ENV, g.TIMEKPR_LOG = str(conf), str(state), str(env), os.path.join(d, "none.log")
+    real_send, sent = g.send, []
+    def fake(env, m):
+        if m["title"] == "bad":
+            raise ValueError("odd header")
+        sent.append(m["title"])
+        return True
+    g.save_json(str(state), {"outbox": msgs})
+    assert state.stat().st_mode & 0o777 == 0o600 and state.parent.stat().st_mode & 0o777 == 0o700
+    g.send = fake
+    g.main()
+    assert sent == ["good", "last"] and [m["title"] for m in json.loads(state.read_text())["outbox"]] == ["bad"]
+    calls = []
+    def dead(env, m):
+        calls.append(m["title"])
+        raise OSError("timed out")
+    g.save_json(str(state), {"outbox": msgs})
+    g.send = dead
+    g.main()
+    g.send = real_send
+    assert calls == ["bad"] and len(json.loads(state.read_text())["outbox"]) == 3, calls
 print("guard: PASS")

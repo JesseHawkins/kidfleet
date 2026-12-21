@@ -11,25 +11,29 @@
 # - Warnings show over full-screen games (#152). Plasma turns on Do Not Disturb when a window is full screen
 #   (plasmanotifyrc [DoNotDisturb] WhenFullscreen, default true), which hid every warning during a game.
 #   plasmashell reads the key at start only, so a change restarts it (the game and other windows stay).
-- name: Autostart folder of {{ q_user }}
-  ansible.builtin.file:
-    path: "/var/home/{{ q_user }}/.config/autostart"
-    state: directory
-    owner: "{{ q_user }}"
-    group: "{{ q_user }}"
-    mode: "0755"
-
+# The kid owns every file here, so each task works with the kid's rights (runuser), never as root: root would
+# follow a link to any file. `timeout` ends a task that waits for ever, for example on a pipe.
 - name: Timekpr client does not start for {{ q_user }}
-  ansible.builtin.copy:
-    dest: "/var/home/{{ q_user }}/.config/autostart/timekpr-client.desktop"
-    content: |
-      [Desktop Entry]
-      Type=Application
-      Name=Timekpr-nExT Client
-      Hidden=true
-    owner: "{{ q_user }}"
-    group: "{{ q_user }}"
-    mode: "0644"
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - "{{ q_user }}"
+      - --
+      - sh
+      - -ec
+      - |
+        f=/var/home/$(id -un)/.config/autostart/timekpr-client.desktop
+        want=$(printf '%s\n' "[Desktop Entry]" "Type=Application" "Name=Timekpr-nExT Client" "Hidden=true")
+        if [ "$(cat "$f" 2>/dev/null)" = "$want" ]; then echo same; exit 0; fi
+        if [ "$1" != True ]; then mkdir -p "${f%/*}"; printf '%s\n' "$want" > "$f"; fi
+        echo changed
+      - sh
+      - "{{ ansible_check_mode }}"
+  register: q_client
+  changed_when: q_client.stdout == "changed"
+  check_mode: false     # it writes nothing in check mode, it only says what would change
+  timeout: 60
 
 - name: No donation pop-up, no wallet, warnings over full screen for {{ q_user }} (KDE's own config tool)
   ansible.builtin.shell: |
@@ -49,8 +53,8 @@
     label: "{{ q_user }} {{ item.file }}"
   register: q_kde
   changed_when: q_kde.stdout == "set"
-  check_mode: false
   when: not ansible_check_mode
+  timeout: 60
 
 - name: Restart plasmashell of {{ q_user }} so the full-screen setting applies now (only if it runs)
   ansible.builtin.shell: |
