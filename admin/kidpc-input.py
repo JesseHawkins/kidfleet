@@ -16,8 +16,8 @@ How (docs/plan.md, Dec 17 and 18):
 - ydotoold runs as a transient root unit with a 0600 socket, only while a test runs. Kids cannot reach it.
 - `ydotool type` drops Shift on these PCs ('abcXYZ!7' arrived as 'abcxyz17'), so text becomes explicit key
   presses with Shift around the shifted characters.
-- Key presses go to the PC on stdin (`sudo -n sh -s`): sudo logs only "sh -s", never the keys. The kid's
-  password comes from local/secrets/kid-passwords.env (0600, gitignored) and is never printed.
+- Typed text goes to the PC as a script on stdin, which writes the key events to ydotoold's socket. No command line,
+  process list or log on the PC holds a key. The kid's password comes from local/secrets/kid-passwords.env (0600, gitignored) and is never printed.
 - Mouse: KWin's pointer acceleration is turned off for the virtual device, then a move to the top left
   corner and a relative move land on the exact pixel.
 - The lock screen's auth worker starts a few seconds after the screen wakes; unlock waits for it.
@@ -61,15 +61,6 @@ def keycode(c):
     raise ValueError("no key for %r" % c)
 
 
-def text_script(text):
-    """Shell lines of ydotool key presses that type text, Shift pressed explicitly."""
-    lines = []
-    for c in text:
-        k, shift = keycode(c)
-        lines.append("ydotool key %s%d:1 %d:0%s >/dev/null" % ("42:1 " if shift else "", k, k, " 42:0" if shift else ""))
-    return "\n".join(lines) + "\n"
-
-
 def press_script(names):
     out = []
     for n in names:
@@ -87,6 +78,31 @@ def ssh(pc, command, stdin=None, check=True):
         err = r.stderr if isinstance(r.stderr, str) else r.stderr.decode(errors="replace")
         raise SystemExit("%s: %s" % (pc, err.strip()[-300:]))
     return r
+
+
+# Sends key presses to ydotoold, which takes raw input events on its socket. `ydotool key` would show each key code in
+# the process list of the PC, and one of the texts typed here is a password.
+KEYS_PY = """import socket, struct, time
+s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); s.connect(%r)
+def event(kind, code, value):
+    s.send(struct.pack("@llHHi", 0, 0, kind, code, value))
+for code, down in %r:
+    event(1, code, down); event(0, 0, 0); time.sleep(0.015)
+"""
+
+
+def text_events(text):
+    """[(key code, 1 down or 0 up)] that type text, Shift pressed explicitly."""
+    events = []
+    for c in text:
+        k, shift = keycode(c)
+        events += [(42, 1)] * shift + [(k, 1), (k, 0)] + [(42, 0)] * shift
+    return events
+
+
+def type_events(pc, events):
+    """Press the keys. The script goes in on stdin, so no key shows in a command line on either side."""
+    return ssh(pc, "sudo -n python3 -I -", stdin=KEYS_PY % (SOCK, events))
 
 
 def as_root(pc, script):
@@ -137,8 +153,7 @@ def unlock(pc):
         return 0
     wake(pc)
     time.sleep(4)                                   # the lock screen's auth worker starts after the wake
-    as_root(pc, "for i in $(seq 1 30); do ydotool key 14:1 14:0 >/dev/null; done\n" + text_script(password(pc)) +
-            "ydotool key 28:1 28:0 >/dev/null\n")
+    type_events(pc, [(14, 1), (14, 0)] * 30 + text_events(password(pc)) + [(28, 1), (28, 0)])
     time.sleep(4)
     ok = not locked(pc)
     print("%s: %s" % (pc, "unlocked" if ok else "STILL LOCKED"))
@@ -183,7 +198,7 @@ def main(argv):
         return unlock(pc)
     elif cmd == "type":
         start(pc)
-        as_root(pc, text_script(" ".join(rest)))
+        type_events(pc, text_events(" ".join(rest)))
     elif cmd == "key":
         start(pc)
         as_root(pc, press_script(rest))

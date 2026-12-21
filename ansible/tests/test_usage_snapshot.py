@@ -3,7 +3,12 @@
 import datetime as dt
 import importlib.util
 import json
+import os
 import pathlib
+import sqlite3
+import subprocess
+import sys
+import tempfile
 
 REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 spec = importlib.util.spec_from_file_location("snap", REPO / "admin/kidpc-usage-snapshot.py")
@@ -80,4 +85,35 @@ assert out["settings"] == ["kcm_pulseaudio"] and out["apps"] == [("systemsetting
 assert out["pc_min"] == 60 and out["minecraft_min"] == 10 and out["minecraft_launches"] == 1
 assert snap.summarize("2026-12-14", day, None, None, lambda n: n, lambda n: False)["minecraft_min"] is None
 
+
+# The collector runs as root on the PC. A link, a pipe or a broken file in the kid's home must not stop it or be read.
+with tempfile.TemporaryDirectory() as d:
+    home = pathlib.Path(d) / "ben"
+    fx = home / ".var/app/org.mozilla.firefox/config/mozilla/firefox"
+    for name in ("a", "b", "c", "d"):
+        (fx / name).mkdir(parents=True)
+    os.mkfifo(fx / "a/places.sqlite")
+    (fx / "b/places.sqlite").write_text("this is not a database, but it is long enough to be read as one" * 20)
+    secret = pathlib.Path(d) / "secret"
+    db = sqlite3.connect(secret)
+    db.executescript("CREATE TABLE moz_places (id, url, title); CREATE TABLE moz_historyvisits (place_id, visit_date);")
+    noon = int(dt.datetime(2026, 12, 14, 12).timestamp() * 1e6)
+    db.execute("INSERT INTO moz_places VALUES (1, 'https://example.com/', 'Example')")
+    db.execute("INSERT INTO moz_historyvisits VALUES (1, ?)", (noon,))
+    db.commit()
+    db.close()
+    (fx / "c/places.sqlite").symlink_to(secret)
+    (fx / "d/places.sqlite").write_bytes(secret.read_bytes())
+    apps = home / ".local/share/Steam/steamapps"
+    apps.mkdir(parents=True)
+    os.mkfifo(apps / "appmanifest_1.acf")
+    (apps / "appmanifest_2.acf").write_text('"appid" "2"\n"name" "Game"\n')
+    r = subprocess.run([sys.executable, "-", "ben", "2026-12-14", "2026-12-14"], capture_output=True, text=True, timeout=30,
+                       input=snap.REMOTE.replace('"/var/home/"', repr(d + "/")),
+                       env=dict(os.environ, HAWKINS_LIB=str(REPO / "ansible/files")))
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert [v[1] for v in out["firefox"]["visits"]] == ["https://example.com/"], "only the real file (profile d) counts"
+    assert out["steam_names"] == {"2": "Game"}
+    assert len(out["errors"]) == 5, out["errors"]            # a, b, c, the pipe manifest, and d (no page-time table)
 print("usage snapshot tests: PASS")

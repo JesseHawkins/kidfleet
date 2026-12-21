@@ -1,11 +1,15 @@
-"""Shared helpers of the homelab tools: env files, private files, ntfy messages, ssh to a PC.
+"""Shared helpers of the homelab tools: env files, private files, ntfy messages, AdGuard, ssh to a PC.
 
     sys.path.insert(0, str(ROOT / "admin")); import kidlib
 """
+import base64
 import contextlib
 import fcntl
+import http.client
+import json
 import os
 import pathlib
+import ssl
 import subprocess
 import urllib.parse
 import urllib.request
@@ -71,6 +75,55 @@ def ntfy_send(env, token, title, body, seq="", prio=3, tags="", actions="", mark
     with urllib.request.urlopen(req, timeout=20) as r:
         r.read()
         return r.status
+
+
+class _NamedHTTPS(urllib.request.HTTPSHandler):
+    """HTTPS to an IP address, with the certificate checked for a name."""
+
+    def __init__(self, name):
+        super().__init__(context=ssl.create_default_context())
+        self.name = name
+
+    def https_open(self, req):
+        name = self.name
+
+        class Connection(http.client.HTTPSConnection):
+            def connect(self):
+                http.client.HTTPConnection.connect(self)
+                self.sock = self._context.wrap_socket(self.sock, server_hostname=name)
+
+        return self.do_open(Connection, req, context=self._context)
+
+
+class AdGuard:
+    """The API of one AdGuard Home server. which = "ORIGIN" or "REPLICA": the PCs use both.
+
+    The scripts use the server's IP address, because they must work when DNS does not. A certificate holds a name, so
+    network.adguard_tls_name in local/site.yml gives the name to check it for. A server without a name there is
+    used without a check: the login then goes to whatever answers on that address.
+    """
+
+    def __init__(self, env, which, tls_name=None):
+        self.base = env["ADGUARD_%s_URL" % which].rstrip("/")
+        login = "%s:%s" % (env["ADGUARD_%s_USER" % which], env["ADGUARD_%s_PASS" % which])
+        self.auth = "Basic " + base64.b64encode(login.encode()).decode()
+        name = tls_name or (sc.NET.get("adguard_tls_name") or {}).get(which.lower())
+        if name:
+            handler = _NamedHTTPS(name)
+        else:
+            context = ssl.create_default_context()
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
+            handler = urllib.request.HTTPSHandler(context=context)
+        self.opener = urllib.request.build_opener(handler)
+
+    def call(self, path, body=None, timeout=30):
+        """The JSON answer of one request, or None when the answer is empty. A body makes it a POST."""
+        req = urllib.request.Request(self.base + path, data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Authorization": self.auth, "Content-Type": "application/json"})
+        with self.opener.open(req, timeout=timeout) as r:
+            raw = r.read()
+        return json.loads(raw) if raw.strip() else None
 
 
 def ssh_run(host, command, data=None, timeout=20, text=True):

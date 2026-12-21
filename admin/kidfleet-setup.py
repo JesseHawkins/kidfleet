@@ -63,6 +63,10 @@ def apply():
     if not sc.LOCAL.exists():
         sys.exit("no local/site.yml: run init first")
     site = sc.load(sc.LOCAL)
+    # local/ holds the secrets and the kids' data: other accounts on this computer have no business there.
+    for d in (sc.LOCAL.parent, sc.LOCAL.parent / "state"):
+        if d.exists():
+            os.chmod(d, 0o700)
     wall = ROOT / "local/wall.env"
     wall.write_text("# From local/site.yml by admin/kidfleet-setup.py. The only client the wall server answers.\n"
                     "WALL_CLIENT_IP=%s\n" % site["network"]["kindle_ip"])

@@ -17,6 +17,9 @@ network:
   homelab_ip: 192.0.2.245      # runs this repo, the timers and the wall server
   wall_url: http://192.0.2.245:8091
   kindle_ip: 192.0.2.41        # the only client the wall server answers
+  adguard_tls_name:            # name in each server's certificate; without it the certificate is not checked
+    origin: adguard.example.com
+    replica: adguard2.example.com
   unifi_url: https://192.0.2.1:443   # UniFi gateway API (admin/unifi-kid-dns.py)
 
 # Files outside the repo that hold credentials (never printed, never committed).

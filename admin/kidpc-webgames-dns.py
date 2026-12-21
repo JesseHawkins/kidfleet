@@ -33,14 +33,12 @@ Restricted Mode rewrite. Kids in observe mode: no change. The block is per PC (D
 guest on a kid's PC follows the kid's state. A PC that does not answer: window rules only.
 """
 import argparse
-import base64
 import datetime
 import importlib.util
 import json
 import pathlib
 import socket
 import subprocess
-import ssl
 import sys
 import urllib.parse
 import urllib.request
@@ -51,6 +49,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 ANSIBLE = ROOT / "ansible"
 LIST_FILE = ROOT / "admin/webgames-blocklist.txt"
 sys.path.insert(0, str(ROOT / "admin"))
+import kidlib  # noqa: E402
 import site_config as sc  # noqa: E402
 ENV_FILE = sc.SECRETS["adguard_env"]
 BEGIN = "! BEGIN hawkins-webgames"
@@ -215,22 +214,7 @@ def current_section(rules):
     return rules[stripped.index(BEGIN): stripped.index(END) + 1]
 
 
-class AdGuard:
-    def __init__(self, env, which):
-        self.base = env["ADGUARD_%s_URL" % which].rstrip("/")
-        self.token = base64.b64encode(("%s:%s" % (env["ADGUARD_%s_USER" % which], env["ADGUARD_%s_PASS" % which])).encode()).decode()
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False  # homelab LAN, self-signed certificate
-        ctx.verify_mode = ssl.CERT_NONE
-        self.ctx = ctx
-
-    def call(self, path, body=None):
-        data = None if body is None else json.dumps(body).encode()
-        req = urllib.request.Request(self.base + path, data=data, headers={"Authorization": "Basic " + self.token, "Content-Type": "application/json"})
-        with urllib.request.urlopen(req, context=self.ctx, timeout=30) as r:
-            raw = r.read()
-        return json.loads(raw) if raw.strip() else None
-
+class AdGuard(kidlib.AdGuard):
     def rules(self):
         return list(self.call("/control/filtering/status").get("user_rules") or [])
 
@@ -243,16 +227,6 @@ class AdGuard:
     def verdict(self, name, client):
         q = urllib.parse.urlencode({"name": name, "client": client})
         return self.call("/control/filtering/check_host?" + q).get("reason")
-
-
-def load_env(path):
-    env = {}
-    for line in pathlib.Path(path).read_text().splitlines():
-        line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
-            k, v = line.split("=", 1)
-            env[k.strip()] = v.strip().strip("'\"")
-    return env
 
 
 def main():
@@ -281,7 +255,7 @@ def main():
         if kid in a.empty or fun_empty(kid, host, now.date()):
             empty.append((kid, ip))
 
-    env = load_env(ENV_FILE)
+    env = kidlib.read_env(ENV_FILE)
     origin = AdGuard(env, "ORIGIN")
     services = origin.services()
     if not services:

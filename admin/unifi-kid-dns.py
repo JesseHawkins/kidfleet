@@ -5,6 +5,9 @@ The gateway is a USG-Pro-4: UniFi traffic rules (v2 API) do not apply to it; LAN
 Rule 2010 drops DNS (53, 853, TCP and UDP) from the kid PCs to any routed address. AdGuard
 is on the same subnet, so lookups to it never pass the gateway. Rule 2011 drops all
 traffic from the kid PCs to well-known public DNS-over-HTTPS resolver addresses.
+The UniFi server has a self-signed certificate. Save it once, then look at it before you trust it:
+  openssl s_client -connect <host>:<port> </dev/null | openssl x509 > local/unifi.pem
+The script talks only to a server that shows this certificate. After a reinstall of UniFi, save it again.
 Key: UNIFI_KEY in the file secrets.unifi_env of local/site.yml (never printed). Gateway: network.unifi_url.
 
 Usage: python3 admin/unifi-kid-dns.py show | apply | remove
@@ -13,7 +16,10 @@ import json, os, ssl, sys, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import site_config as sc  # noqa: E402
 key = [l.split("=",1)[1].strip() for l in open(sc.SECRETS["unifi_env"]) if l.startswith("UNIFI_KEY=")][0]
-ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+PEM = sc.ROOT / "local/unifi.pem"
+if not PEM.exists():
+    sys.exit("no %s: save the UniFi server's certificate first (see the top of this file)" % PEM)
+ctx = ssl.create_default_context(cafile=str(PEM)); ctx.check_hostname = False   # self-signed: this one certificate is the trust
 V1 = sc.NET["unifi_url"].rstrip("/") + "/proxy/network/api/s/default/"
 def api(method, path, body=None):
     req = urllib.request.Request(V1 + path, method=method, data=None if body is None else json.dumps(body).encode(), headers={"X-API-KEY": key, "Content-Type": "application/json"})
