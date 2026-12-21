@@ -175,7 +175,8 @@ The Kindle wall display updates itself every 5 minutes from the same meters and 
 2. Edit `catalog/software.yml`: `name` is what the kid sees, `app` is the real program,
    `description` and `difficulty` help sorting. Anything not placed lands in the `More` folder.
 3. Generate: `python3 catalog/gen_menu.py` (check only: `--check`). Commit the generated files under
-   `files/system/` with the yml.
+   `files/system/` with the yml. For a new or dropped Flatpak, also change the list in `recipes/recipe.yml`;
+   `--check` names what is missing.
 4. PR. The image builds. After the merge build is green:
    `bash admin/kidpc-sync.sh kidpc-ben`, check ben's menu, then `bash admin/kidpc-sync.sh`.
 5. Check what is really on a PC, not just the catalog: look for entries in "More" or "System

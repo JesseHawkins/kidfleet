@@ -12,7 +12,7 @@ a catch-all "More" folder inside it collects any entry not placed anywhere, so
 new software never appears in front of the kids by accident.
 
 Usage:  python3 catalog/gen_menu.py            write files
-        python3 catalog/gen_menu.py --check    exit 1 if files differ (no write)
+        python3 catalog/gen_menu.py --check    exit 1 if files or the recipe's Flatpak list differ (no write)
 """
 import re
 import sys
@@ -23,6 +23,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "files" / "system"
+# In the recipe but no "flatpak" entry in the catalog: Minecraft starts it by its desktop id.
+RECIPE_ONLY = {"org.prismlauncher.PrismLauncher"}
 MAX_DESC = 42  # longest text that fits one line under a name in the start menu
 
 
@@ -174,6 +176,17 @@ def build(doc):
     return files
 
 
+def recipe_problems(doc):
+    """Differences between the catalog's Flatpaks and the list in the recipe, which is kept by hand."""
+    recipe = yaml.safe_load((ROOT / "recipes" / "recipe.yml").read_text())
+    listed = {app for m in recipe["modules"] if m["type"] == "default-flatpaks"
+              for c in m["configurations"] for app in c["install"]}
+    wanted = RECIPE_ONLY | {i["source"]["id"] for c in doc["categories"] for sub in c["subfolders"]
+                            for i in sub["items"] if i["source"]["type"] == "flatpak"}
+    return ["not in recipes/recipe.yml: " + a for a in sorted(wanted - listed)] + \
+           ["in recipes/recipe.yml, not in the catalog: " + a for a in sorted(listed - wanted)]
+
+
 def main():
     doc = yaml.safe_load((ROOT / "catalog" / "software.yml").read_text())
     files = build(doc)
@@ -200,6 +213,10 @@ def main():
         else:
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(text)
+    if check:
+        for problem in recipe_problems(doc):
+            print(problem)
+            bad += 1
     print(f"{len(files)} files, {bad} problems" if check else f"wrote {len(files)} files")
     sys.exit(1 if bad else 0)
 

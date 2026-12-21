@@ -1,8 +1,9 @@
 #!/bin/sh
 # Hide terminal launchers for non-admin users at login.
 # Admins (wheel) keep them. Icon only: the app stays installed.
+# Covers a new account until Ansible has run (ansible/tasks/kid-desktop.yml): an existing file stays as it is.
 dir="$HOME/.local/share/applications"
-apps="org.kde.konsole.desktop org.gnome.Ptyxis.desktop"
+apps="org.kde.konsole.desktop"
 
 if id -nG | tr ' ' '\n' | grep -qx wheel; then
   for a in $apps; do
@@ -14,6 +15,7 @@ fi
 mkdir -p "$dir"
 for a in $apps; do
   [ -f "/usr/share/applications/$a" ] || continue
+  [ -e "$dir/$a" ] && continue
   printf '[Desktop Entry]\nType=Application\nName=Terminal\nNoDisplay=true\nHidden=true\nX-Hawkins-Managed=true\n' > "$dir/$a"
 done
 kbuildsycoca6 >/dev/null 2>&1 || true
