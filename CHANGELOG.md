@@ -25,6 +25,8 @@ sections of [`docs/plan.md`](docs/plan.md).
   `python3 admin/kidfleet-setup.py apply` once to install the new hook.
 
 ### Fixed
+- `admin/unifi-kid-dns.py` works with the UniFi server's own certificate. The certificate check listed under
+  "Security" refused it.
 - Phone commands and chores: a curly apostrophe or an emoji no longer stops the reply or the chore messages.
 - The credits ledger: two tools that write at the same time no longer lose a change. A broken ledger file stops
   the command with a message; before, the next command replaced it with an empty one.

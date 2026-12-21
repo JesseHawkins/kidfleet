@@ -40,7 +40,7 @@ Open work: `gh issue list`, grouped by [milestone](https://github.com/JesseHawki
 | Image | built by GitHub Actions (BlueBuild) on every merge that touches `recipes/` or `files/` (a catalog change writes `files/`), and nightly | PCs pull it in the nightly window |
 | AdGuard Home | origin .250, replica .251 | Kid DNS filter. Credentials: `/srv/homelab/config/secrets/adguard.env` (never print) |
 | ntfy | `https://ntfy.example.com` (on the NAS) | Topics `kidpcs` (alerts, replies), `kidpcs-ctl` (parent commands) |
-| TidyQuest | `tidyquest.example.com` via caddy-nas | Chores. Kid IPs skip Authentik (front Caddy `@kids` rule); TidyQuest login still applies |
+| TidyQuest | `tidyquest.example.com`, a container on homelab (on the NAS until Dec 18) | Chores. **The bridge is down until #49 is done.** Kid IPs skip Authentik (front Caddy `@kids` rule); TidyQuest login still applies |
 | UniFi (USG-Pro-4) | gateway | Key: `/srv/homelab/config/secrets/unifi.env`. Traffic rules do not work on this gateway (plan.md, Dec 14) |
 | NAS | holds ntfy, AdGuard replica logs, `automation-support` share | **Never delete or change NAS data** |
 
@@ -107,14 +107,14 @@ or move that old clone: it holds the only known copy of every `local/` row above
 | Guard | `ssh jesse@kidpc-<pc> 'sudo -n journalctl -u hawkins-guard --since today -o cat'` | No restores, no alerts you cannot explain |
 | Web-games DNS section | `python3 admin/kidpc-webgames-dns.py --status` | Both AdGuard servers in step; verdicts as listed |
 | Homelab timers | `systemctl --user list-timers 'kidpc-*'; systemctl --user --failed` | All scheduled; no failed units |
-| Chores bridge | `python3 admin/kidpc-tidyquest.py status` | Runs without an error; `pending` lists ticks waiting for a parent |
+| Chores bridge | `python3 admin/kidpc-tidyquest.py status` | Runs without an error (not now: #49); `pending` lists ticks waiting for a parent |
 | Ansible drift | `cd ansible && ansible-playbook <playbook>.yml --check` | `changed=0` |
 | Offline tests | `bash ansible/tests/run.sh` | `PASS` |
 | PC disk | `ssh jesse@kidpc-<pc> df -h /var/home` | Under 80 %. **`/` shows 100 %: normal** (read-only composefs image) |
 
-**When the NAS is off** (seen Dec 20): alerts, phone commands and chores stop, because ntfy and TidyQuest run there. The
+**When the NAS is off** (power outage, Dec 20): alerts and phone commands stop, because ntfy runs there. The
 kids' limits still hold (the PCs count by themselves), and the web filter works through the origin server. Expect
-`kidpc-webgames` and `kidpc-weekly` as failed units: both catch up by themselves when the NAS is back.
+`kidpc-webgames` and `kidpc-weekly` as failed units: both catch up by themselves when the NAS is back (seen that night).
 
 ## 7. Alerts that already exist (consume them; do not duplicate)
 

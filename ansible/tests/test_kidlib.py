@@ -123,6 +123,34 @@ with tempfile.TemporaryDirectory() as d:
     assert len(logins) == 1
     server.shutdown()
 
+# A saved self-signed certificate that does not say if it is a CA, as the UniFi server shows: only that one is accepted.
+with tempfile.TemporaryDirectory() as d:
+    pathlib.Path(d, "conf").write_text("[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=unifi.local\n"
+                                       "[ext]\nkeyUsage=digitalSignature,keyCertSign\nsubjectAltName=DNS:unifi.local\n")
+    for n in ("real", "other"):
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes",
+                        "-days", "2", "-config", d + "/conf", "-keyout", "%s/%s.key" % (d, n), "-out", "%s/%s.pem" % (d, n)],
+                       check=True, capture_output=True)
+
+    def shakes_hands(shown):
+        """Does a client that saved real.pem accept a server that shows this certificate? No network needed."""
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain("%s/%s.pem" % (d, shown), "%s/%s.key" % (d, shown))
+        to_client, to_server = ssl.MemoryBIO(), ssl.MemoryBIO()
+        client = kidlib.pinned_context(d + "/real.pem").wrap_bio(to_client, to_server, server_hostname="192.0.2.1")
+        server = context.wrap_bio(to_server, to_client, server_side=True)
+        for side in (client, server, client):
+            try:
+                side.do_handshake()
+            except ssl.SSLWantReadError:
+                pass
+            except ssl.SSLCertVerificationError:
+                return False
+        return client.version() is not None
+
+    assert shakes_hands("real"), "the saved certificate is accepted"
+    assert not shakes_hands("other"), "another certificate with the same name is refused"
+
 # The test keyboard: Shift around capitals only, and no key code in a command line.
 spec = importlib.util.spec_from_file_location("kidinput", ROOT / "admin/kidpc-input.py")
 ki = importlib.util.module_from_spec(spec)
