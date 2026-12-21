@@ -31,6 +31,7 @@ import os
 import pwd
 import re
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -38,7 +39,7 @@ import urllib.parse
 import urllib.request
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), "/usr/local/libexec/hawkins"]
-from hawkins_safe import read_file  # noqa: E402
+from hawkins_safe import read_env, read_file, sessions  # noqa: E402
 
 CONF = os.environ.get("HAWKINS_CREDITS_CONF", "/etc/hawkins/credits.json")
 VAR = os.environ.get("HAWKINS_CREDITS_VAR", "/var/lib/hawkins-credits")
@@ -426,25 +427,6 @@ def process_running(uid, names):
     return False
 
 
-def sessions(user):
-    """(has_session, active_unlocked) for the user's graphical sessions."""
-    out = subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True, timeout=10).stdout
-    has = active = False
-    for line in out.splitlines():
-        f = line.split()
-        if len(f) < 3 or f[2] != user:
-            continue
-        props = subprocess.run(["loginctl", "show-session", f[0], "-p", "Class", "-p", "Active", "-p", "LockedHint",
-                                "-p", "Type"], capture_output=True, text=True, timeout=10).stdout
-        p = dict(x.split("=", 1) for x in props.splitlines() if "=" in x)
-        if p.get("Class") != "user" or p.get("Type") not in ("wayland", "x11"):
-            continue
-        has = True
-        if p.get("Active") == "yes" and p.get("LockedHint") != "yes":
-            active = True
-    return has, active
-
-
 def aw_port(uid, conf):
     return int(conf.get("aw_port_base", 20000)) + uid
 
@@ -483,19 +465,22 @@ def aw_event(e):
 
 
 def aw_events(port, t0, t1):
-    """(windows, afk) events overlapping [t0, t1] from the user's awatcher, epoch seconds."""
+    """(windows, afk, ok) events overlapping [t0, t1] from the user's awatcher, epoch seconds.
+
+    Only awatcher's own buckets count: their names end with the host name. ok: the window bucket exists.
+    """
     base = "http://127.0.0.1:%d/api/0/buckets/" % port
     buckets = list(aw_json(base))
     q = urllib.parse.urlencode({"start": dt.datetime.fromtimestamp(t0 - 5, dt.timezone.utc).isoformat(),
                                 "end": dt.datetime.fromtimestamp(t1 + 5, dt.timezone.utc).isoformat()})
     out = {}
     for kind in ("window", "afk"):
-        bid = next((b for b in buckets if b.startswith("aw-watcher-%s_" % kind)), None)
+        bid = "aw-watcher-%s_%s" % (kind, socket.gethostname())
         evs = []
-        if bid:
+        if bid in buckets:
             evs = [aw_event(e) for e in aw_json(base + urllib.parse.quote(bid) + "/events?" + q)]
         out[kind] = evs
-    return out["window"], out["afk"], any(b.startswith("aw-watcher-window_") for b in buckets)
+    return out["window"], out["afk"], "aw-watcher-window_" + socket.gethostname() in buckets
 
 
 RAMP = "\u2591" * 5 + "\u2592" * 3 + "\u2593" * 2 + "\u2588"     # light to solid shading (#154)
@@ -607,16 +592,6 @@ def dns_flush():
         return False
 
 
-def read_env(path):
-    env = {}
-    with open(path) as f:
-        for line in f:
-            if "=" in line and not line.lstrip().startswith("#"):
-                k, v = line.strip().split("=", 1)
-                env[k] = v.strip().strip('"')
-    return env
-
-
 def ask_files(user, uid):
     """[(path, text)] of asks the user wrote into VAR/asks (mode 1733: users create, cannot list or read).
 
@@ -661,6 +636,65 @@ def load(path, default):
         return default
 
 
+def load_state(path, now):
+    """(data, damaged) of a ledger or bank file; data is None when there is nothing to use.
+
+    A damaged file is kept as .bad and logged. Its default would pay every award again, or give a new day.
+    """
+    try:
+        with open(path) as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return data, False
+    except FileNotFoundError:
+        return None, False
+    except ValueError:
+        pass
+    os.replace(path, path + ".bad")
+    log(now, {"event": "state_damaged", "file": os.path.basename(path)})
+    return None, True
+
+
+def saved_ledger(user, today):
+    """Today's ledger from the day file, or None. For a damaged ledger, and for a clock that was wrong for a while."""
+    day = load(os.path.join(VAR, "days", today, user + ".json"), None)
+    if not day or day.get("date") != today:
+        return None
+    led = new_ledger(today, day["day"], day["reason"])
+    led.update(fun_spent=float(day["fun_spent"]), pc_spent=float(day["pc_spent"]), over=float(day["over"]),
+               bank_used=float(day["bank_used_today"]), aw_down=float(day["aw_down_today"]),
+               items={k: float(v) for k, v in day["items"].items()}, asks=ASK_MAX - day["asks_left"])
+    led["base_used"] = max(0.0, led["fun_spent"] - led["bank_used"] - led["over"])
+    return led
+
+
+def saved_bank(user, inputs):
+    """The bank from the newest day file: what was given before that file was written is not given again."""
+    for path in sorted(glob.glob(os.path.join(VAR, "days", "*", user + ".json")), reverse=True):
+        day = load(path, None)
+        if day:
+            until = dt.datetime.fromisoformat(day["updated"])
+            return {"balance": float(day["bank"]),
+                    "seen": [x["id"] for kind in ("awards", "penalties", "messages") for x in inputs.get(kind) or []
+                             if x.get("id") and x.get("user") == user
+                             and (not x.get("at") or dt.datetime.fromisoformat(x["at"]) <= until)]}
+    return None
+
+
+def usable_sales(sales):
+    """The sales without those whose pattern does not compile: one bad sale must not stop every meter."""
+    good = []
+    for s in sales or []:
+        try:
+            for key in ("app", "title"):
+                re.compile((s.get("match") or {}).get(key) or "")
+        except (re.error, TypeError, AttributeError) as err:
+            print("sale skipped, bad pattern: %s" % err, file=sys.stderr)
+            continue
+        good.append(s)
+    return good
+
+
 def save(path, data, mode=0o600):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -697,12 +731,13 @@ def run_user(conf, inputs, user, now, kills=None):
     mode = "enforce" if enforce else "observe"
     led_path = os.path.join(VAR, "state", user + ".json")
     bank_path = os.path.join(VAR, "state", user + ".bank.json")
-    led = load(led_path, None)
-    bank = load(bank_path, {"balance": 0.0, "seen": []})
+    led, _ = load_state(led_path, now)
+    bank, bank_damaged = load_state(bank_path, now)
+    bank = bank or (saved_bank(user, inputs) if bank_damaged else None) or {"balance": 0.0, "seen": []}
     kind, reason = day_kind(now.date(), user, inputs)
     if not led or led.get("date") != today:
         last = led.get("last") if led else None
-        led = new_ledger(today, kind, reason)
+        led = saved_ledger(user, today) or new_ledger(today, kind, reason)
         led["last"] = last
     led["kind"], led["reason"] = kind, reason                 # a sick day set mid-day applies now
     rules = day_rules(conf, kind, now.isoweekday())
@@ -752,11 +787,11 @@ def run_user(conf, inputs, user, now, kills=None):
     if enforce:
         try:
             info = tk_info(user)
-            cur_play = info.get("PLAYTIME_LEFT_DAY", 0)
+            cur_play = info["PLAYTIME_LEFT_DAY"]
             if play < cur_play - 5 or abs(play - cur_play) > SET_SLACK:
                 tk_set("--setplaytimeleft", user, play)
                 rec["set_play"] = [cur_play, play]
-            cur_time = info.get("TIME_LEFT_DAY", 0)
+            cur_time = info["TIME_LEFT_DAY"]
             h0, h1 = rules["pc_hours"]
             to_end = max(0, h1 * 60 - max(h0 * 60, now.hour * 3600 + now.minute * 60 + now.second))
             expect = min(tleft, to_end)            # Timekpr reports time left within the PC hours
@@ -765,6 +800,8 @@ def run_user(conf, inputs, user, now, kills=None):
                 rec["set_time"] = [cur_time, tleft]
         except (subprocess.SubprocessError, OSError) as err:      # includes a timekpra timeout
             rec["tk_err"] = str(err)[:120]
+        except KeyError as err:                                   # an answer without the value is not "0 left"
+            rec["tk_err"] = "timekpra gave no %s" % err.args[0]
         # No game time left and a browser open: YouTube and web games are about to stop resolving (homelab
         # updates AdGuard within a minute). Flush the cache every 2 minutes so cached answers do not linger.
         if play == 0 and browser and t1 - led.get("dns_flush_at", 0) >= 120:
@@ -872,6 +909,7 @@ def main():
         except OSError:
             return 0                                     # the last run is still going
         inputs = load(os.path.join(VAR, "inputs.json"), {})
+        inputs["sales"] = usable_sales(inputs.get("sales"))
         now = dt.datetime.now().astimezone()
         status = 0
         kills = timekpr_kills()

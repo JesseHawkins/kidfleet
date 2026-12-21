@@ -55,43 +55,16 @@ def _window(text):
     return _hm(a), _hm(b)
 
 
-def tk_hours(hours, game=None, rounding="inward"):
-    """Build an ALLOWED_HOURS_n string.
+def tk_hours(hours):
+    """Build an ALLOWED_HOURS_n string from the PC usable window "HHMM-HHMM" (end on the hour).
 
-    hours: PC usable window "HHMM-HHMM" (end must be on the hour).
-    game:  game window "HHMM-HHMM". Timekpr can only mark whole hours as game hours
-           (unaccounted hours are written "!H"; with PLAYTIME_UNACCOUNTED_INTERVALS_ENABLED
-           False, game processes are killed there). The window is rounded to whole hours:
-           inward (start up, end down: never allows games outside the window) or outward.
+    Every hour is a normal hour. The game window is not in here: the per-minute timer does that.
     """
     (sh, sm), (eh, em) = _window(hours)
     if em:
         raise ValueError("usable window must end on the hour: %s" % hours)
-    if not game:  # no hour-based game window: every usable hour is normal (the timer does the window)
-        gs, ge = sh, eh
-    else:
-        gs, ge = tk_game_hours(game, rounding)
-    out = []
-    for h in range(sh, eh):
-        # Timekpr's full hour is minutes 0 to 60; "-59" would lock the last minute.
-        name = "%d[%02d-60]" % (h, sm) if h == sh and sm else str(h)
-        out.append(name if gs <= h < ge else "!" + name)
-    return ";".join(out)
-
-
-def tk_game_hours(game, rounding="inward"):
-    (gh, gm), (ge_h, ge_m) = _window(game)
-    if rounding == "inward":
-        return gh + (1 if gm else 0), ge_h
-    if rounding == "outward":
-        return gh, ge_h + (1 if ge_m else 0)
-    raise ValueError("rounding must be inward or outward")
-
-
-def tk_game_seconds(game, rounding="inward"):
-    """Game seconds per day: length of the rounded game window."""
-    a, b = tk_game_hours(game, rounding)
-    return max(0, b - a) * 3600
+    # Timekpr's full hour is minutes 0 to 60; "-59" would lock the last minute.
+    return ";".join("%d[%02d-60]" % (h, sm) if h == sh and sm else str(h) for h in range(sh, eh))
 
 
 def tk_window_seconds(game):
@@ -122,7 +95,6 @@ class FilterModule:
             "tk_parse": tk_parse,
             "tk_parse_conf": tk_parse_conf,
             "tk_hours": tk_hours,
-            "tk_game_seconds": tk_game_seconds,
             "tk_window_seconds": tk_window_seconds,
             "extract_windows": extract_windows,
             "credits_day_rules": credits_day_rules,

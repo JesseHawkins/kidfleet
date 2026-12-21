@@ -32,6 +32,9 @@
         mode: "0644"
       notify: Reload systemd
 
+    - name: Folders and module for the root scripts
+      ansible.builtin.include_tasks: tasks/safe-files.yml
+
     - name: Reboot check
       ansible.builtin.copy:
         src: hawkins-maintenance-reboot-ok
