@@ -42,6 +42,7 @@ from collections import Counter, defaultdict
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = pathlib.Path(os.environ.get("KIDPC_USAGE_DIR", ROOT / "local/usage"))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import kidlib  # noqa: E402
 import site_config as sc  # noqa: E402
 KIDS = tuple(sorted(sc.KIDS))
 # Admin tests run from a kid PC look like the kid. One line each: kid start end note (ISO, local time).
@@ -56,7 +57,7 @@ REWRITE_REASONS = (7, 9, 10, 11)  # AdGuard: Safe Search, rewrite, /etc/hosts, $
 TOOLS = re.compile(r"Steam Linux Runtime|Proton|Steamworks Common")  # Steam tools, not games
 
 REMOTE = r'''
-import datetime as dt, glob, gzip, json, os, re, shutil, socket, sqlite3, subprocess, sys, tempfile
+import datetime as dt, glob, gzip, json, os, re, socket, sqlite3, subprocess, sys, tempfile
 kid, first, last = sys.argv[1:4]
 start = dt.datetime.fromisoformat(first + "T00:00").astimezone()
 end = dt.datetime.fromisoformat(last + "T00:00").astimezone() + dt.timedelta(days=1)
@@ -65,20 +66,41 @@ out = {"host": socket.gethostname(), "firefox": {"visits": [], "views": []}, "kd
        "steam_names": {}, "prism": [], "kills": [], "totals": {}, "errors": []}
 iso = lambda t: t.isoformat(timespec="seconds")
 
+# This runs as root and reads files that the kid owns: only plain files of the kid, never a link or a pipe.
+# One file that cannot be read is an entry in "errors"; the rest of the day is still collected.
+sys.path.insert(0, os.environ.get("HAWKINS_LIB", "/usr/local/libexec/hawkins"))
+from hawkins_safe import read_file
+uid = os.stat(home).st_uid
+
+def problem(path, e):
+    out["errors"].append("%s: %s" % (os.path.basename(path), e))
+
+def kid_text(path):
+    try:
+        return read_file(path, owner=uid).decode(errors="replace")
+    except OSError as e:
+        problem(path, e)
+        return ""
+
 def copy_db(path, d):
     for suffix in ("", "-wal", "-shm"):
-        if os.path.exists(path + suffix):
-            shutil.copy(path + suffix, os.path.join(d, os.path.basename(path) + suffix))
+        if os.path.lexists(path + suffix):
+            with open(os.path.join(d, os.path.basename(path) + suffix), "wb") as f:
+                f.write(read_file(path + suffix, limit=512 << 20, owner=uid))
     return sqlite3.connect(os.path.join(d, os.path.basename(path)))
 
 with tempfile.TemporaryDirectory() as d:
     for i, path in enumerate(glob.glob(home + "/.var/app/org.mozilla.firefox/config/mozilla/firefox/*/places.sqlite")):
         sub = os.path.join(d, str(i)); os.mkdir(sub)
-        db = copy_db(path, sub)
         us0, us1 = int(start.timestamp() * 1e6), int(end.timestamp() * 1e6)
-        for url, title, when in db.execute("SELECT p.url, p.title, v.visit_date FROM moz_historyvisits v "
-                "JOIN moz_places p ON p.id=v.place_id WHERE v.visit_date >= ? AND v.visit_date < ?", (us0, us1)):
-            out["firefox"]["visits"].append([iso(dt.datetime.fromtimestamp(when / 1e6).astimezone()), url, title or ""])
+        try:
+            db = copy_db(path, sub)
+            for url, title, when in db.execute("SELECT p.url, p.title, v.visit_date FROM moz_historyvisits v "
+                    "JOIN moz_places p ON p.id=v.place_id WHERE v.visit_date >= ? AND v.visit_date < ?", (us0, us1)):
+                out["firefox"]["visits"].append([iso(dt.datetime.fromtimestamp(when / 1e6).astimezone()), url, title or ""])
+        except (OSError, sqlite3.Error) as e:
+            problem(path, e)
+            continue
         try:
             for url, title, ms, created, updated in db.execute("SELECT p.url, p.title, m.total_view_time, m.created_at, "
                     "m.updated_at FROM moz_places_metadata m JOIN moz_places p ON p.id=m.place_id "
@@ -89,12 +111,15 @@ with tempfile.TemporaryDirectory() as d:
             out["errors"].append("firefox views: %s" % e)
         db.close()
     kam = home + "/.local/share/kactivitymanagerd/resources/database"
-    if os.path.exists(kam):
-        db = copy_db(kam, d)
-        for s, agent, res in db.execute("SELECT start, initiatingAgent, targettedResource FROM ResourceEvent "
-                "WHERE start >= ? AND start < ?", (int(start.timestamp()), int(end.timestamp()))):
-            out["kde"].append([iso(dt.datetime.fromtimestamp(s).astimezone()), agent, res])
-        db.close()
+    if os.path.lexists(kam):
+        try:
+            db = copy_db(kam, d)
+            for s, agent, res in db.execute("SELECT start, initiatingAgent, targettedResource FROM ResourceEvent "
+                    "WHERE start >= ? AND start < ?", (int(start.timestamp()), int(end.timestamp()))):
+                out["kde"].append([iso(dt.datetime.fromtimestamp(s).astimezone()), agent, res])
+            db.close()
+        except (OSError, sqlite3.Error) as e:
+            problem(kam, e)
 
 def journal(*args):
     r = subprocess.run(["journalctl", "--no-pager", "-q", "-o", "short-iso", "--since", iso(start),
@@ -112,7 +137,7 @@ for line in journal("-t", "org.prismlauncher.PrismLauncher.desktop"):
 
 steam = home + "/.local/share/Steam"
 for acf in glob.glob(steam + "/steamapps/appmanifest_*.acf"):
-    txt = open(acf, errors="replace").read()
+    txt = kid_text(acf)
     a, n = re.search(r'"appid"\s+"(\d+)"', txt), re.search(r'"name"\s+"([^"]*)"', txt)
     if a and n:
         out["steam_names"][a.group(1)] = n.group(1)
@@ -129,7 +154,7 @@ if os.path.exists(work):
 playtime = {}
 for vdf in glob.glob(steam + "/userdata/*/config/localconfig.vdf"):
     app = None
-    for line in open(vdf, errors="replace"):
+    for line in kid_text(vdf).splitlines():
         m = re.match(r'\s*"(\d+)"\s*$', line)
         if m:
             app = m.group(1)
@@ -139,18 +164,20 @@ for vdf in glob.glob(steam + "/userdata/*/config/localconfig.vdf"):
 totals["steam_minutes"] = playtime
 prism = {}
 for cfg in glob.glob(home + "/.var/app/org.prismlauncher.PrismLauncher/data/PrismLauncher/instances/*/instance.cfg"):
-    vals = dict(l.rstrip("\n").split("=", 1) for l in open(cfg, errors="replace") if "=" in l)
+    vals = dict(l.rstrip("\n").split("=", 1) for l in kid_text(cfg).splitlines() if "=" in l)
     name = vals.get("name") or os.path.basename(os.path.dirname(cfg))
     if vals.get("totalTimePlayed", "").isdigit():
         prism[name] = int(vals["totalTimePlayed"])
 totals["prism_seconds"] = prism
 for pga in glob.glob(home + "/.var/app/net.lutris.Lutris/data/lutris/pga.db") + glob.glob(home + "/.local/share/lutris/pga.db"):
     try:
-        db = sqlite3.connect("file:%s?mode=ro" % pga, uri=True)
-        totals["lutris_hours"] = {n: p for n, p in db.execute("SELECT name, playtime FROM games WHERE playtime > 0")}
-        db.close()
-    except sqlite3.Error as e:
-        out["errors"].append("lutris: %s" % e)
+        with tempfile.NamedTemporaryFile() as tmp:
+            tmp.write(read_file(pga, limit=64 << 20, owner=uid)); tmp.flush()
+            db = sqlite3.connect(tmp.name)
+            totals["lutris_hours"] = {n: p for n, p in db.execute("SELECT name, playtime FROM games WHERE playtime > 0")}
+            db.close()
+    except (OSError, sqlite3.Error) as e:
+        problem(pga, e)
 
 day0, day1 = first, (end - dt.timedelta(days=1)).strftime("%Y-%m-%d")
 for log in sorted(glob.glob("/var/log/timekpr.log*")):
@@ -370,7 +397,7 @@ def read_querylog(host, files, ips):
 def recent_from_api(server, after, ips):
     """Query log rows newer than `after` from the AdGuard API (same tuple as parse_querylog_line)."""
     dns_mod = _load("webgames", ROOT / "admin/kidpc-webgames-dns.py")
-    api = dns_mod.AdGuard(dns_mod.load_env(dns_mod.ENV_FILE), server.upper())
+    api = dns_mod.AdGuard(kidlib.read_env(dns_mod.ENV_FILE), server.upper())
     out, older = [], ""
     while True:
         q = {"limit": 500}

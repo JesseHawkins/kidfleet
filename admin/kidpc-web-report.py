@@ -25,17 +25,14 @@ What the numbers mean:
 AdGuard keeps 7 days of log at most, so --hours above 168 returns nothing extra.
 """
 import argparse
-import base64
 import collections
 import datetime as dt
-import json
 import os
 import pathlib
 import re
 import socket
 import sqlite3
 import subprocess
-import ssl
 import sys
 import tempfile
 import time
@@ -47,6 +44,7 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LIST_FILE = ROOT / "admin/webgames-blocklist.txt"
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import kidlib  # noqa: E402
 import site_config as sc  # noqa: E402
 ENV_FILE = os.environ.get("ADGUARD_ENV", sc.SECRETS["adguard_env"])
 KIDS = tuple(sorted(sc.KIDS))
@@ -85,16 +83,6 @@ def parse_time(text):
     """AdGuard times: 2026-12-05T18:28:39.24242-08:00 (1 to 9 fraction digits)."""
     m = re.match(r"(.*?T\d\d:\d\d:\d\d)(?:\.(\d+))?(.*)$", text)
     return dt.datetime.fromisoformat("%s.%s%s" % (m.group(1), (m.group(2) or "0").ljust(6, "0")[:6], m.group(3)))
-
-
-def load_env(path):
-    env = {}
-    for line in pathlib.Path(path).read_text().splitlines():
-        line = line.strip()
-        if line and not line.startswith("#") and "=" in line:
-            k, v = line.split("=", 1)
-            env[k.strip()] = v.strip().strip("'\"")
-    return env
 
 
 def registrable(name):
@@ -156,13 +144,7 @@ LOG_REACHED = [None]  # oldest log entry read, to warn when the log ends before 
 def fetch(env, since, ips, which):
     """Yield (time, kid, name, blocked) for the kids' A/AAAA/HTTPS lookups since `since`.
     which = "ORIGIN" or "REPLICA": the PCs use both AdGuard servers, and each logs only what it answered."""
-    base = env["ADGUARD_%s_URL" % which].rstrip("/")
-    token = base64.b64encode(("%s:%s" % (env["ADGUARD_%s_USER" % which], env["ADGUARD_%s_PASS" % which])).encode()).decode()
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False  # homelab LAN, self-signed certificate
-    ctx.verify_mode = ssl.CERT_NONE
-    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx))
-    opener.addheaders = [("Authorization", "Basic " + token)]  # AdGuard sends no auth challenge
+    server = kidlib.AdGuard(env, which)
     older = ""
     while True:
         q = {"limit": 500}
@@ -170,8 +152,7 @@ def fetch(env, since, ips, which):
             q["older_than"] = older
         rows = []
         for attempt in range(4):  # AdGuard sometimes returns an empty page mid-log; asking again works
-            with opener.open(base + "/control/querylog?" + urllib.parse.urlencode(q), timeout=60) as r:
-                rows = json.load(r).get("data") or []
+            rows = (server.call("/control/querylog?" + urllib.parse.urlencode(q), timeout=60) or {}).get("data") or []
             if rows:
                 break
             time.sleep(1.5)
@@ -230,7 +211,7 @@ def main():
     ap.add_argument("--no-history", action="store_true", help="DNS only; do not read Firefox history")
     a = ap.parse_args()
 
-    env = load_env(ENV_FILE)
+    env = kidlib.read_env(ENV_FILE)
     ips = kid_ips()
     block, ask = load_lists()
     now = dt.datetime.now().astimezone()

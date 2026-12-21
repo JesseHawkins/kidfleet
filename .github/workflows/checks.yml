@@ -22,7 +22,7 @@ jobs:
       - name: Install Fedora packages (the homelab set)
         run: >-
           dnf -y -q install git python3 ansible-core python3-pyyaml python3-pillow
-          dejavu-sans-fonts google-noto-emoji-fonts shadow-utils util-linux
+          dejavu-sans-fonts google-noto-emoji-fonts openssl shadow-utils util-linux
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

@@ -11,6 +11,10 @@ sections of [`docs/plan.md`](docs/plan.md).
 ## [Unreleased]
 
 ### Security
+- Homelab tools check who they talk to: the AdGuard certificate is checked for `network.adguard_tls_name` in
+  `local/site.yml`, and `admin/unifi-kid-dns.py` accepts only the certificate saved in `local/unifi.pem`.
+- The nightly usage collector reads only plain files in a kid's home. One bad file is reported; the rest of the day is kept.
+- Test keyboard: no key shows in a command line or process list. `kidfleet-setup.py apply` closes `local/` to other accounts.
 - The scripts and playbooks that run as root on the PCs treat every file in a kid's home as untrusted input:
   a shared module (`hawkins_safe.py`) reads such files, and per-user tasks work with the kid's own rights.
 - The credit engine and the guard keep running for every user when one user's data is damaged or odd. Data
