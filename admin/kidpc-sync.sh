@@ -15,9 +15,10 @@ set -uo pipefail
 
 ### ================= EDIT THESE =================
 HERE="$(cd "$(dirname "$0")" && pwd)"
-ADMIN_USER="$(python3 -I "$HERE/site_config.py" admin)"     # from local/site.yml
+ADMIN_USER="$(python3 -I "$HERE/site_config.py" admin)" || exit 1     # from local/site.yml
 IMAGE="${IMAGE:-ghcr.io/jessehawkins/kidfleet:latest}"
-read -ra ALL_PCS <<<"$(python3 -I "$HERE/site_config.py" pcs)"   # from local/site.yml
+pcs="$(python3 -I "$HERE/site_config.py" pcs)" || exit 1
+read -ra ALL_PCS <<<"$pcs"            # from local/site.yml
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-600}"   # seconds to wait for a PC to come back
 REBOOT_GRACE="${REBOOT_GRACE:-20}"    # seconds before polling after reboot
 POLL="${POLL:-5}"                     # seconds between polls

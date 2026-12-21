@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ansible inventory from the site settings (local/site.yml, else site.example.yml).
+"""Ansible inventory from the site settings (local/site.yml, or the file in KIDFLEET_SITE).
 
 Group kidpcs: one host per kid PC, with host var kid (the account Timekpr-nExT limits on that PC).
 Group var admin_user (and ansible_user): the account Ansible logs in as, never limited.

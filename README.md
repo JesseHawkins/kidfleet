@@ -131,7 +131,7 @@ secret files and the order of the playbooks.
 The code is generic. Your kids' names, PC host names, addresses and secret file paths live in one
 file, `local/site.yml`, which git ignores. Everything but the image reads it: the admin scripts, the Ansible
 inventory ([`ansible/inventory.py`](ansible/inventory.py)), the homelab timers and the wall server.
-Without it, the tools use the example values in [`site.example.yml`](site.example.yml) (the tests always do).
+Without it, the tools stop. Only the tests use the example values in [`site.example.yml`](site.example.yml).
 
 ```bash
 python3 admin/kidfleet-setup.py init     # copies site.example.yml to local/site.yml (0600)

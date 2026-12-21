@@ -16,7 +16,11 @@ import socket
 import subprocess
 import sys
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+# This tool must also run before local/site.yml exists. Then it uses the example settings.
+if not os.environ.get("KIDFLEET_SITE") and not (HERE.parent / "local/site.yml").exists():
+    os.environ["KIDFLEET_SITE"] = str(HERE.parent / "site.example.yml")
 import site_config as sc  # noqa: E402
 
 ROOT = sc.ROOT

@@ -5,8 +5,9 @@
 set -u
 hosts=("$@")
 HERE="$(cd "$(dirname "$0")" && pwd)"
-ADMIN="$(python3 -I "$HERE/site_config.py" admin)"
-[ ${#hosts[@]} -eq 0 ] && read -ra hosts <<<"$(python3 -I "$HERE/site_config.py" pcs)"
+ADMIN="$(python3 -I "$HERE/site_config.py" admin)" || exit 1
+pcs="$(python3 -I "$HERE/site_config.py" pcs)" || exit 1
+[ ${#hosts[@]} -eq 0 ] && read -ra hosts <<<"$pcs"
 
 read -r -d '' remote <<'PY'
 import glob, os, re, socket, subprocess, sys, datetime

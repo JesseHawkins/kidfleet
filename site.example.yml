@@ -1,6 +1,6 @@
 # Site settings: who and what this fleet manages.
 # Copy to local/site.yml (gitignored) and put your real values there. Every tool and playbook reads
-# local/site.yml when it exists, else this file. Tests always use this file (KIDFLEET_SITE).
+# local/site.yml and stops without it. Only the tests and CI use this file (KIDFLEET_SITE).
 # The values below are examples: RFC 5737 documentation addresses, RFC 7042 documentation MACs.
 # python3 admin/privacy-check.py fails when a value from local/site.yml shows up in a tracked file.
 

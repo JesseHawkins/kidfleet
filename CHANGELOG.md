@@ -25,6 +25,8 @@ sections of [`docs/plan.md`](docs/plan.md).
   `python3 admin/kidfleet-setup.py apply` once to install the new hook.
 
 ### Fixed
+- Without `local/site.yml` every live tool and playbook stops with a plain message. They used the example kids and
+  PCs before. Tests and CI name the example file with `KIDFLEET_SITE`. ([#53](https://github.com/JesseHawkins/kidfleet/issues/53))
 - `admin/unifi-kid-dns.py` works with the UniFi server's own certificate. The certificate check listed under
   "Security" refused it.
 - Phone commands and chores: a curly apostrophe or an emoji no longer stops the reply or the chore messages.

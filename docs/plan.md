@@ -645,3 +645,7 @@ earlier attempt. Konsole was launched from Ben's start menu on Nov 30 at 5:10 PM
 - Personal values moved to `local/site.yml` (gitignored), read by `admin/site_config.py`, `ansible/inventory.py`, the units (`@REPO@`) and the wall (`local/wall.env`). Tests always use `site.example.yml`.
 - Guard: `admin/privacy-check.py --history` scans every file version and commit message for the values in `local/site.yml` plus `private_terms`. It runs as the pre-push hook. Proven: PASS on the full rewritten history before the first push.
 - Lesson: `#N` in an old commit message would link to a new, unrelated issue N. GitHub does not link `old#N` (checked with the markdown API), so the rewrite uses that form.
+
+### Dec 21: local/ moved, no example fallback (#53)
+- Decision (Jesse, Dec 21): `local/` is a real folder in the main clone now. It was a link into the old private clone. Method: timers and services stopped for 4 seconds, copy, compare (2680 files, checksums equal), swap, start. The wall container was created again, because a running container keeps the old folder.
+- Decision: no settings file means stop. `admin/site_config.py` fell back to the example values, so a clone without `local/` tried PCs that do not exist and could still report success. `ansible.cfg` sets `any_unparsed_is_failed`: Ansible's default for a failed inventory is a warning and exit code 0.
