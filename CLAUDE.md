@@ -22,7 +22,14 @@ in GitHub issues, grouped by milestone (M2 to M7); parked ideas carry the `parki
 
 ## Autonomy (Jesse, Dec 3, 2026). This project only, for now.
 
-The PCs have no users yet and kids get them only when the build is done. Claude owns the build.
+The kids use the PCs every day (live since Dec 18). Claude owns the build and the upkeep.
+
+**When (every day):**
+- Kid time, 08:30 to 20:00 (from 07:30 on school days): read-only checks and `--check` runs only.
+- Maintenance window, 22:00 to 23:00: the same. The PCs update and reboot by themselves then.
+- Any other time: changes are fine. Before a reboot or a session test, check that no kid session is active and unlocked.
+- Merge an image change only when its build and the check on the test PC can finish before 21:30.
+
 Do not wait for approval on: PRs and merges (including `recipes/` and `files/` once the PR build is
 green), image syncs, reboots, kid-session tests, Timekpr changes, per-PC config, installs. Test on
 the test PC first (the first kid in `local/site.yml`), then roll out to the others without asking. Prove it on the PC, not just in CI.
@@ -35,7 +42,7 @@ Ask Jesse only for things Claude cannot do or should not decide:
 
 Hard limits:
 - Never delete or change data on the NAS or on homelab outside this project's folder and its files.
-- Never reboot, suspend or power off homelab. PCs may be rebooted at will.
+- Never reboot, suspend or power off homelab. PCs may be rebooted outside kid time and the maintenance window.
 - Never put secrets in the repo (it is public). Never put a real value from `local/site.yml` (kid names, host
   names, addresses) in a tracked file or a commit message: use the example names. The pre-push hook runs
   `python3 admin/privacy-check.py --history`; never skip it.
