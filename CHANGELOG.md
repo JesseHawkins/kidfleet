@@ -30,6 +30,11 @@ sections of [`docs/plan.md`](docs/plan.md).
 - Weekly report: a report that failed or was missed on Sunday goes out with the next run.
 - `kidpc-sync.sh` no longer reports PASS when it cannot read a PC's status after the upgrade.
 - The phone listener waits before it connects again when the ntfy server closes the stream.
+- Credit engine: a damaged state file is kept as `.bad` and rebuilt from the day file. Before, it gave a new day
+  or paid old awards again. A clock that was wrong for a while no longer resets the day.
+- Credit engine: a sale with a bad pattern is skipped, and an empty Timekpr answer is an error, not "0 left".
+- Guard: an alert for a closed game waits until Timekpr has logged all its processes, so it names the game.
+- Playbooks: a crash of the desktop helper fails the task. Every playbook works on a new PC in any order.
 
 ### Changed
 - `admin/kidlib.py` holds the helpers that the homelab tools share: env files, private files, ntfy, ssh.

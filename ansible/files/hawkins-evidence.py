@@ -25,8 +25,12 @@ import stat
 import subprocess
 import sys
 
+sys.path[:0] = ["/usr/local/libexec/hawkins", os.path.dirname(os.path.abspath(__file__))]
+from hawkins_safe import sessions  # noqa: E402
+
 VAR = os.environ.get("HAWKINS_EVIDENCE_VAR", "/var/lib/hawkins-evidence")
 CREDITS_CONF = os.environ.get("HAWKINS_CREDITS_CONF", "/etc/hawkins/credits.json")
+RUN_DIR = "/run/user/%d"
 KEEP_DAYS = 7
 GAP = 120
 PER_DAY = 30
@@ -34,22 +38,12 @@ PER_DAY = 30
 
 def session_ok(user):
     """True when USER has an active, unlocked graphical session on the seat."""
-    out = subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True, timeout=10).stdout
-    for line in out.splitlines():
-        f = line.split()
-        if len(f) >= 3 and f[2] == user:
-            p = subprocess.run(["loginctl", "show-session", f[0], "-p", "Type", "-p", "Active", "-p", "LockedHint",
-                                "-p", "Class"], capture_output=True, text=True, timeout=10).stdout
-            v = dict(x.split("=", 1) for x in p.split() if "=" in x)
-            if v.get("Class") == "user" and v.get("Type") in ("wayland", "x11") and v.get("Active") == "yes" \
-                    and v.get("LockedHint") == "no":
-                return True
-    return False
+    return sessions(user)[1]
 
 
 def capture(user, uid, dest):
     """Spectacle in the user's session writes into the user's runtime dir; root then moves it."""
-    run = "/run/user/%d" % uid
+    run = RUN_DIR % uid
     socks = sorted(glob.glob(run + "/wayland-[0-9]"))
     tmp = os.path.join(run, ".hawkins-evidence-%d.png" % os.getpid())
     env = ["XDG_RUNTIME_DIR=" + run, "DBUS_SESSION_BUS_ADDRESS=unix:path=%s/bus" % run, "QT_QPA_PLATFORM=wayland",
