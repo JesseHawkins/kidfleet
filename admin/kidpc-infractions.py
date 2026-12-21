@@ -28,11 +28,10 @@ import json
 import pathlib
 import re
 import shlex
-import subprocess
 import sys
-import urllib.request
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import kidlib  # noqa: E402
 import site_config as sc  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -40,6 +39,8 @@ LIST_FILE = ROOT / "admin/webgames-blocklist.txt"
 NTFY_ENV = ROOT / "local/secrets/ntfy-kidpcs.env"
 STATE_FILE = ROOT / "local/state/kidpc-infractions.json"
 REPEAT = dt.timedelta(minutes=60)
+OVERLAP = dt.timedelta(seconds=30)      # read a little twice; repeats are filtered
+SERVERS = ("ORIGIN", "REPLICA")         # each AdGuard server logs only what it answered
 NAV_PREFIXES = ("", "www.", "m.")
 
 
@@ -143,23 +144,40 @@ def message(kid, items):
 
 def evidence(kid, reason):
     """Ask the kid's PC for one screenshot of whoever is at the screen. Returns a line for the alert, or ''."""
-    try:
-        r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", sc.ssh(sc.PCS[kid]),
-                            "sudo -n /usr/local/libexec/hawkins-evidence @seat " + shlex.quote(reason[:250])],
-                           capture_output=True, text=True, timeout=60)
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    out = r.stdout.strip()
+    out = kidlib.ssh_run(sc.PCS[kid], "sudo -n /usr/local/libexec/hawkins-evidence @seat " + shlex.quote(reason[:250]),
+                         timeout=60).stdout.strip()
     return "\nScreenshot saved on the PC (%s), kept 7 days." % out.rsplit("-", 1)[-1][:-4] if out.startswith("/") else ""
 
 
-def post(env, title, prio, body):
-    req = urllib.request.Request("%s/%s" % (env["NTFY_URL"].rstrip("/"), env["NTFY_TOPIC"]), data=body.encode(),
-                                 headers={"Authorization": "Bearer " + env["NTFY_TOKEN"], "Title": title,
-                                          "Priority": str(prio), "Tags": "no_entry"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        if r.status != 200:
-            raise OSError("ntfy HTTP %d" % r.status)
+def load_state(now):
+    """{"since": {server: time of its last good read}, "sent": {...}}. A first run and a broken file start now."""
+    try:
+        state = json.loads(STATE_FILE.read_text())
+        since = state["since"]
+        if isinstance(since, str):                        # written before Dec 20, 2026: one time for both servers
+            since = {which: since for which in SERVERS}
+        return {"since": {which: dt.datetime.fromisoformat(since.get(which) or now.isoformat()) for which in SERVERS},
+                "sent": dict(state.get("sent", {}))}
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as err:
+        print("WARNING %s is broken, starting from now: %s" % (STATE_FILE.name, err), file=sys.stderr)
+    return {"since": {which: now for which in SERVERS}, "sent": {}}
+
+
+def read_blocked(fetch, since, now):
+    """Read the blocked lookups of each server since its last good read.
+    Returns (rows, next since, errors). A server that does not answer keeps its time, so the next run reads the gap."""
+    rows, following, errors = [], dict(since), []
+    for which in SERVERS:
+        try:
+            got = [(t, kid, host) for t, kid, host, blocked in fetch(since[which] - OVERLAP, which) if blocked]
+        except OSError as err:
+            errors.append("%s: %s" % (which, err))
+            continue
+        rows += got
+        following[which] = now
+    return rows, following, errors
 
 
 def main():
@@ -171,28 +189,20 @@ def main():
     dns = _load("webgames", "kidpc-webgames-dns.py")
 
     now = dt.datetime.now().astimezone()
-    state = json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else {}
+    state = load_state(now)
+    since = state["since"]
     if a.dry_run and a.since_min:
-        since = now - dt.timedelta(minutes=a.since_min)
-    elif "since" in state:
-        since = dt.datetime.fromisoformat(state["since"]) - dt.timedelta(seconds=30)  # overlap; repeats are filtered
-    else:
-        since = now
-    env = dns.load_env(dns.ENV_FILE)
+        since = {which: now - dt.timedelta(minutes=a.since_min) for which in SERVERS}
+    env = kidlib.read_env(dns.ENV_FILE)
     services = dns.AdGuard(env, "ORIGIN").services()
     index = build_index(parse_categories(LIST_FILE.read_text()), services)
     ips = report.kid_ips()
 
-    rows, errors = [], []
-    for which in ("ORIGIN", "REPLICA"):
-        try:
-            rows += [(t, kid, host) for t, kid, host, blocked in report.fetch(env, since, ips, which) if blocked]
-        except OSError as e:
-            errors.append("%s: %s" % (which, e))
-    found, sent = collect(rows, index, state.get("sent", {}), now)
+    rows, following, errors = read_blocked(lambda start, which: report.fetch(env, start, ips, which), since, now)
+    found, sent = collect(rows, index, state["sent"], now)
 
     if a.dry_run:
-        print("since %s: %d blocked lookups by kid PCs" % (since.strftime("%Y-%m-%d %H:%M"), len(rows)))
+        print("since %s: %d blocked lookups by kid PCs" % (min(since.values()).strftime("%Y-%m-%d %H:%M"), len(rows)))
         for kid, items in found.items():
             title, prio, body = message(kid, items)
             print("[p%d] %s\n%s\n" % (prio, title, body))
@@ -200,15 +210,15 @@ def main():
             print("WARNING " + e)
         return 0
 
-    ntfy = dict(l.split("=", 1) for l in NTFY_ENV.read_text().split() if "=" in l)
+    ntfy = kidlib.read_env(NTFY_ENV)
     for kid, items in found.items():
         title, prio, body = message(kid, items)
         if any(i[3] == "always" for i in items):          # a rule broken (gambling, proxy, VPN): evidence (#113)
             body += evidence(kid, "blocked " + ", ".join("%s (%s)" % (i[1], i[2]) for i in items if i[3] == "always"))
-        post(ntfy, title, prio, body)  # fails loudly: state is not saved, the next run tries again
+        kidlib.ntfy_send(ntfy, ntfy["NTFY_TOKEN"], title, body, prio=prio, tags="no_entry")  # fails loudly: state is not saved, the next run tries again
         print("[p%d] %s | %s" % (prio, title, body.replace("\n", " | ")))
-    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    STATE_FILE.write_text(json.dumps({"since": now.isoformat(), "sent": sent}, indent=1) + "\n")
+    kidlib.write_private(STATE_FILE, json.dumps({"since": {w: t.isoformat() for w, t in following.items()},
+                                                 "sent": sent}, indent=1) + "\n")
     if errors:
         print("WARNING " + "; ".join(errors), file=sys.stderr)
     return 0
