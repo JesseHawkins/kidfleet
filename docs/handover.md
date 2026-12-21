@@ -14,17 +14,19 @@ The kids use these PCs every day. Treat every PC, the homelab timers and `main` 
 
 ## 2. How to read in (protect your context)
 
-| Order | File | Why | Size |
-| --- | --- | --- | --- |
-| 1 | `docs/handover.md` (this) | What runs, how to check it, the rules | short |
-| 2 | `CLAUDE.md` | Autonomy, hard limits, git flow, testing | 113 lines |
-| 3 | `docs/tooling-guide.md` | Which command for which job | 230 lines |
-| 4 | `docs/plan.md` | Decisions and lessons, by date. **Do not read it whole.** `grep -n '#<issue>'` or a keyword, then read that section | 530 lines |
-| as needed | `docs/credits-design.md` | The credit engine rules (FUN, PC TIME, bank, sales) | 140 lines |
-| as needed | `docs/parent-cheat-sheet.md` | What the parents can do from the phone | 76 lines |
-| as needed | `docs/wall-display.md` | Kindle wall display | 105 lines |
+| Order | File | Why |
+| --- | --- | --- |
+| 1 | `docs/handover.md` (this) | What runs, how to check it, the rules |
+| 2 | `CLAUDE.md` | Autonomy, hard limits, git flow, testing |
+| 3 | `docs/tooling-guide.md` | Which command for which job |
+| 4 | `docs/plan.md` | Decisions and lessons, by date. **Do not read it whole.** `grep -n '#<issue>'` or a keyword, then read that section |
+| as needed | `docs/credits-design.md` | The credit engine rules (FUN, PC TIME, bank, sales) |
+| as needed | `docs/parent-cheat-sheet.md` | What the parents can do from the phone |
+| as needed | `docs/wall-display.md` | Kindle wall display |
 
-Open work: `gh issue list` (milestones M2 to M9; `parking-lot` = ideas, not scheduled).
+Open work: `gh issue list`, grouped by [milestone](https://github.com/JesseHawkins/kidfleet/milestones);
+`parking-lot` = ideas, not scheduled. Issue numbers: `#N` is an issue in this repo, `old#N` one of the private repo
+(list: `docs/history.md`). In `docs/plan.md`, and in code comments from before Dec 20, 2026, a bare `#N` is an old number.
 `python3 admin/kidpc-state.py` shows the 3 PCs side by side; it is the fastest way to see "now".
 
 ## 3. Inventory
@@ -35,7 +37,7 @@ Open work: `gh issue list` (milestones M2 to M9; `parking-lot` = ideas, not sche
 | Accounts on each PC | `jesse` (uid 1001, wheel), the kid (uid 1000), `guest` | Root login off. SSH key only: `ssh jesse@kidpc-<name>` |
 | homelab (Fedora 45) | runs the repo clone, the user timers, Ansible | **Never reboot, suspend or power off homelab** |
 | Repo | github.com/JesseHawkins/kidfleet | **PUBLIC.** `main` is protected and is production |
-| Image | built by GitHub Actions (BlueBuild) on every merge that touches `recipes/`, `files/`, `catalog/` | PCs pull it in the nightly window |
+| Image | built by GitHub Actions (BlueBuild) on every merge that touches `recipes/` or `files/` (a catalog change writes `files/`), and nightly | PCs pull it in the nightly window |
 | AdGuard Home | origin .250, replica .251 | Kid DNS filter. Credentials: `/srv/homelab/config/secrets/adguard.env` (never print) |
 | ntfy | `https://ntfy.example.com` (on the NAS) | Topics `kidpcs` (alerts, replies), `kidpcs-ctl` (parent commands) |
 | TidyQuest | `tidyquest.example.com` via caddy-nas | Chores. Kid IPs skip Authentik (front Caddy `@kids` rule); TidyQuest login still applies |
@@ -86,9 +88,12 @@ timers. `git pull` in it deploys `admin/` changes. Work in worktrees, not in the
 | Parent ledger, awards, proposals | `local/credits/` | Kid data | same |
 | Usage history (DNS, web, games per day) | `local/usage/` | Kid data | same |
 | School calendars | `local/calendars/` | Says which school the kids attend: keep out of git | same |
-| Engine state, logs, day files | each PC, `/var/lib/hawkins-credits/` | Kid data | **None.** Weekly collect copies day files to homelab |
-| Kid home folders (art, music, saves) | each PC, `/var/home/<kid>` | Kid data | **None.** Restic is planned, not built (#27, #35) |
+| Engine state, logs, day files | each PC, `/var/lib/hawkins-credits/` | Kid data | **None.** The nightly collect copies day files to homelab |
+| Kid home folders (art, music, saves) | each PC, `/var/home/<kid>` | Kid data | **None.** Restic is planned, not built (#6, #13) |
 | ActivityWatch data | each PC, kid's `~/.local/share/activitywatch` | Kid data | None |
+
+**`local/` in the main clone is a link** to the `local/` folder of the old private repo's clone, next to it. Never delete
+or move that old clone: it holds the only known copy of every `local/` row above.
 
 ## 6. Health checks (run these; compare with the expected result)
 
@@ -140,18 +145,19 @@ Parents read `kidpcs` on their phones. Do not flood it: an IT alert channel shou
 
 | Risk | Issue | Note |
 | --- | --- | --- |
-| Passwordless sudo for `jesse` on the PCs (build mode) | #30 area, `build-sudo.yml` | Must go when the build ends. The usage snapshot and daily timer depend on it: choose a replacement first (narrow sudoers rules) |
-| Secrets in plain env files on homelab | #30 | Ansible Vault or similar planned |
-| No backups of PCs or kid files | #27, #35 | Restic to NAS and local HDD planned, not built |
+| Passwordless sudo for `jesse` on the PCs (build mode) | #42, `build-sudo.yml` | Must go when the build ends. The usage snapshot and daily timer depend on it: choose a replacement first (narrow sudoers rules) |
+| Secrets in plain env files on homelab | #9 | Ansible Vault or similar planned |
+| No backups of PCs or kid files | #6, #13 | Restic to NAS and local HDD planned, not built |
 | `local/` on homelab backup unverified | none | Holds secrets and all kid history |
-| Secure Boot: firmware lacks the 2023 Microsoft UEFI CA | #133 | bootloader-update fails |
-| TidyQuest trusts kid IPs (no Authentik) | plan.md Dec 18 #167 | Registration is off; a new LAN device on a kid IP would skip Authentik |
+| Secure Boot: firmware lacks the 2023 Microsoft UEFI CA | old#133 | `bootloader-update.service` is skipped while nothing waits. A failed unit means a bootloader update waits on the certificate: do not ignore it |
+| TidyQuest trusts kid IPs (no Authentik) | plan.md Dec 18 old#167 | Registration is off; a new LAN device on a kid IP would skip Authentik |
 | Firefox extensions install as "latest" from addons.mozilla.org | firefox-policy.yml | Not pinned; Firefox updates them |
-| aw-watcher-web sends to a fixed port 5600 | #94 | Guest browsing during a kid session can land in the kid's data until upstream PR ActivityWatch/aw-watcher-web#277 ships |
-| Engine logs warnings for users without a session | #171 | Log noise; a late guest login misses the 15-minute warning |
-| No monitoring agent on the PCs | #28 | Health is read over SSH today |
-| Remote desktop needs manual steps | #29 | |
-| Steam seemed to run overnight (Dec 6) | tooling-guide §9 | Unexplained |
+| aw-watcher-web sends to a fixed port 5600 | old#94 | Guest browsing during a kid session can land in the kid's data until upstream PR ActivityWatch/aw-watcher-web#277 ships |
+| Engine logs warnings for users without a session | #32 | Log noise; a late guest login misses the 15-minute warning |
+| No monitoring agent on the PCs | #7 | Health is read over SSH today |
+| Remote desktop needs manual steps | #8 | |
+| Steam seemed to run overnight (servers contacted until 01:20, Dec 6) | none | Unexplained |
+| GitHub stops the nightly image build after 60 days with no repo activity | `build.yml` | The PCs then get no OS updates. Check the date of the last build each month; `gh workflow enable build.yml` turns it on again |
 
 ## 10. Gotchas that cost hours
 
@@ -159,8 +165,8 @@ Parents read `kidpcs` on their phones. Do not flood it: an IT alert channel shou
   installed PCs: use `/usr/share/factory` + `tmpfiles.d` and `sysusers.d`. `/etc` changed on a PC is
   not replaced by image updates.
 - Timekpr: trust `/var/lib/timekpr/config/timekpr.<user>.conf` over `timekpra --getuserinfo` for
-  PlayTime booleans (#2). `--settimeleft X` gives min(X, allowed hours left).
-- Ansible: `usetty = False` in `ansible.cfg` (systemd 258 writes a marker to the sudo pty, #13). An
+  PlayTime booleans (old#2). `--settimeleft X` gives min(X, allowed hours left).
+- Ansible: `usetty = False` in `ansible.cfg` (systemd 258 writes a marker to the sudo pty, old#13). An
   apostrophe in a shell comment inside a task breaks argument parsing.
 - KDE app cache (sycoca) sees changes by folder time only: touch the folder after rewriting a file in
   it. `kbuildsycoca6` through runuser exits 255 silently.
@@ -174,7 +180,7 @@ Parents read `kidpcs` on their phones. Do not flood it: an IT alert channel shou
 - A git tag runs the workflows of the tagged commit. Tag only commits whose `build.yml` limits push
   builds to `main` (6c955a5 and later); a build from an old commit could publish an old image (Dec 19).
 - KDE re-registers app shortcuts at every login from the system desktop files: remove a shortcut in the
-  image, not per user (#155). Test shortcuts with a real key press after a reboot.
+  image, not per user (old#155). Test shortcuts with a real key press after a reboot.
 - CI runs the tests in Fedora 45 as uid 1001 and on UTC runners: no test may assume uid 1000 or a time zone
   (`tests/run.sh` sets house time).
 

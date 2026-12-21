@@ -18,7 +18,7 @@ in GitHub issues, grouped by milestone (M2 to M7); parked ideas carry the `parki
 - SSH: `ssh jesse@kidpc-<name>`, key only. Root login is off.
 - **sudo on the PCs is passwordless for `jesse` during the build** (`ansible/build-sudo.yml`, #11).
   Run sudo over `ssh jesse@kidpc-<name> 'sudo -n ...'`. Remove it when the build ends:
-  `ansible-playbook build-sudo.yml -e state=absent`.
+  `ansible-playbook build-sudo.yml -e state=absent` (issue #42).
 
 ## Autonomy (Jesse, Dec 3, 2026). This project only, for now.
 
@@ -66,11 +66,12 @@ Jesse must support forever. Say what is proven and what is not.
 | `files/scripts/` | Build-time scripts (`type: script` module) | yes |
 | `catalog/` | Kid software list and menu generator. Edit `software.yml`, run `python3 catalog/gen_menu.py`, commit the generated `files/system/` output | yes (writes `files/system/`) |
 | `admin/` | Scripts run from homelab (`kidpc-sync.sh`, `kidpc-rebase.sh`, `kidpc-wake.sh`, `kidpc-usage.sh`, `kidpc-web-report.py`, `make-schedule-sheet.py`, `make-lmms-projects.py`, `webgames-blocklist.txt`). `kidlib.py` holds the shared helpers. Guide: `docs/tooling-guide.md` | no |
-| `ansible/` | Per-PC config. Run from `ansible/` (uses `ansible.cfg`, prompts for sudo password) | no |
+| `ansible/` | Per-PC config. Run from `ansible/` (uses `ansible.cfg`; add `-K` when build sudo is off) | no |
 | `docs/` | Plan and notes | no |
 
 Every merge to `main` that touches the image paths builds a new image, and the PCs install it
-on their next daily update even without `kidpc-sync.sh`. Treat `main` as production.
+on their next daily update even without `kidpc-sync.sh`. `build.yml` holds the exact path list; PRs always build, and
+`main` also builds nightly. Treat `main` as production.
 
 ## Git workflow
 
@@ -78,10 +79,13 @@ on their next daily update even without `kidpc-sync.sh`. Treat `main` as product
 2. Small commits; message says what and why. Reference the issue (`Refs #2`).
 3. Push and open a PR with `Closes #N`. For image changes, the PR build must be green.
 4. Claude merges its own PRs with `gh pr merge N --merge` once the PR build is green. `main` is
-   protected (PR plus green build; admins can bypass). Never push to `main` directly.
+   protected (PR plus the three jobs of `checks.yml`; admins can bypass). GitHub does not require the image build: check it yourself. Never push to `main` directly.
 5. After merge: wait for the build of the MERGE commit (match the run's head SHA), then
    `bash admin/kidpc-sync.sh <test PC>`, verify on it, then `bash admin/kidpc-sync.sh`.
 6. Update `docs/plan.md` (Status, Decisions, Lessons) in the same PR when behavior or a decision changes.
+
+Issue numbers: `#N` is this repo, `old#N` the private repo before v2.0.0 (`docs/history.md`). In `docs/plan.md` and in older
+code comments a bare `#N` is an old number. Write `old#N` in new text.
 
 Issues: new work gets an issue with a "Done when" checklist, a milestone, and labels
 (`area:*`, `type:*`, `needs-jesse`, `blocked`, `in-progress`). Ideas that are not scheduled get
@@ -114,7 +118,7 @@ Issues: new work gets an issue with a "Done when" checklist, a milestone, and la
 
 ## Current focus (Dec 19, 2026)
 
-Live in enforce mode for all three kids since Dec 18 (v1.0.0). Phase: maintenance and polish.
+Live in enforce mode for all three kids since Dec 18 (v1.0.0). Public since Dec 20 (v2.0.0). Phase: maintenance and polish.
 Before a change, read `docs/handover.md`. Releases and their contents: `CHANGELOG.md` (add an entry
 with each PR that changes behavior). Next milestones: M5 accounts and Steam, M6 reliability (backups,
 monitoring), M7 homelab side. Open issues hold the "Done when" lists.

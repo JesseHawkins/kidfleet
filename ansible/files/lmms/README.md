@@ -22,7 +22,7 @@ Status when this file was written (Dec 5, 2026):
 9. Do steps 5 to 8 for each track that should hear the controller.
 
 Why by hand: LMMS saves the port name with a client number (for example `24:0 MPKmini2`).
-The number changes per PC and per plug order, so the project cannot hold it. Open fix: issue #73.
+The number changes per PC and per plug order, so the project cannot hold it. Open fix: issue #22.
 
 ## 2. Test the controller without LMMS (terminal)
 
@@ -65,7 +65,7 @@ If `aseqdump -l` shows no MPK: try another USB port or cable, then run `lsusb | 
 - Pads play the drum kit. Keys play piano or synth. Octave buttons on the MPK shift the keys.
 - Knobs: not mapped to anything yet. Use part 2 to find their numbers, then we can add a project.
 
-## 5. Open items (issue #73)
+## 5. Open items (issue #22)
 
 - Auto-connect the MPK on every PC. Options: a udev rule to the fixed `Midi Through` port, or `amidiminder`.
 - Separate MIDI channels for keys and pads (set `KEYS_CHANNEL` and `PADS_CHANNEL` in `admin/make-lmms-projects.py`).

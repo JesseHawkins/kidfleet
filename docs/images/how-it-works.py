@@ -157,7 +157,7 @@ def build(fit=False):
     node(700, 270, 260, "Credit engine", "FUN + PC TIME, every 30 s", "data", "gauge")
     node(700, 340, 260, "Timekpr-nExT", "locks PC, closes games", "data", "lock")
     node(700, 410, 260, "Guard", "Firefox policy, watchers", "alert", "shield")
-    node(700, 480, 260, "Steam, Firefox, 49 apps", "kid start menu", "neutral", "grid")
+    node(700, 480, 260, "Steam, Firefox, 48 apps", "kid start menu", "neutral", "grid")
     edge([(620, 85), (698, 85)], "ship", "nightly", 659, 78)
     edge([(830, 250), (830, 268)], "data")
     edge([(830, 320), (830, 338)], "data")
