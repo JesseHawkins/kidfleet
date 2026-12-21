@@ -80,7 +80,7 @@ Run the tests locally:
 
 ```bash
 # Fedora; the same packages as CI
-sudo dnf install ansible-core python3-pyyaml python3-pillow dejavu-sans-fonts google-noto-emoji-fonts
+sudo dnf install ansible-core python3-pyyaml python3-pillow dejavu-sans-fonts google-noto-emoji-fonts openssl
 bash ansible/tests/run.sh            # touches no PC
 python3 catalog/gen_menu.py --check
 ```
