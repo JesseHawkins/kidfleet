@@ -10,6 +10,12 @@ sections of [`docs/plan.md`](docs/plan.md).
 
 ## [Unreleased]
 
+### Security
+- `admin/privacy-check.py` finds more forms of a private value, and also checks file names, staged
+  content, branches, tags and binary files. The pre-push hook takes its settings from the main clone, so it
+  works from every worktree, and it stops the push when it cannot check. Run
+  `python3 admin/kidfleet-setup.py apply` once to install the new hook.
+
 ## [2.0.0] - 2026-12-20
 
 The repository is now public as **kidfleet**, anonymized for that purpose. The history from
