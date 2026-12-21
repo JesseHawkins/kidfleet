@@ -602,7 +602,10 @@ earlier attempt. Konsole was launched from Ben's start menu on Nov 30 at 5:10 PM
 - Proven Dec 18 on ben, ada and cleo: tick, ntfy buttons through the real topic, approve, reject, digest, approval in the app, screenshots of both notices (the rejection stayed until clicked with the mouse). Test FUN and test chores removed afterwards.
 - Lessons: TidyQuest login is rate limited to 20 per 15 min per IP, so the bridge keeps its token. A parent who ticks on a kid's behalf creates an approved tick at once; that earns no FUN (use `award`). Kid chores must use assignment mode "first" (shared ticks merge in TidyQuest's history); the message warns when a chore is shared.
 - Kid access (Jesse, Dec 18): front Caddy on homelab has an inner `@kids remote_ip 192.0.2.20 192.0.2.21 192.0.2.22` handle for `tidyquest.example.com` that skips Authentik (same as `music`). Everyone else still gets Authentik. TidyQuest's own login applies. Self-registration is off in TidyQuest: with Authentik gone, anyone on a kid PC could create a `member` account that ticks chores for a kid without approval (shown by a test account, deleted). Proven by an HTTP request from each kid PC (200). Open: a kid menu entry for TidyQuest, and the chore list with coin values.
-- Later on Dec 18 TidyQuest moved from the NAS to homelab. The address above and the `bridge` account did not move with it, so chores earn no FUN until issue 49 of this repo is done.
+- Later on Dec 18 TidyQuest moved from the NAS to homelab. The address above and the `bridge` account did not move with it, so chores earned no FUN until Dec 21.
+- Dec 21: `bridge` exists again and the bridge uses the public https name. The new database was empty, so tick numbers restarted at 1, and
+  the bridge state and the PC banks would have skipped the numbers used before (up to 17). Numbers up to 21 are now used up. Proven: login, reject through the API, and
+  a tick that the service picked up and sent to ntfy. Not proven on the new server: approve to FUN on a PC. Open in issue 49: the chore list with coin values.
 
 ### Dec 18: go-live (#99)
 
