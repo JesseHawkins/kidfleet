@@ -19,13 +19,18 @@ Limit: in binary files (images) only values of 6 or more characters are searched
 match random bytes. Look at new images yourself.
 """
 import argparse
+import os
 import pathlib
 import re
 import subprocess
 import sys
 import urllib.parse
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+# This tool must also run before local/site.yml exists. Then it uses the example settings.
+if not os.environ.get("KIDFLEET_SITE") and not (HERE.parent / "local/site.yml").exists():
+    os.environ["KIDFLEET_SITE"] = str(HERE.parent / "site.example.yml")
 import site_config as sc  # noqa: E402
 
 ROOT = sc.ROOT

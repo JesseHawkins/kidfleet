@@ -71,6 +71,8 @@ jobs:
         run: yamllint --strict .
       - name: Ansible syntax, every playbook
         working-directory: ansible
+        env:
+          KIDFLEET_SITE: ${{ github.workspace }}/site.example.yml
         run: for p in *.yml; do ansible-playbook --syntax-check "$p" >/dev/null || exit 1; done
 
   secrets:

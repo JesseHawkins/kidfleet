@@ -92,8 +92,9 @@ timers. `git pull` in it deploys `admin/` changes. Work in worktrees, not in the
 | Kid home folders (art, music, saves) | each PC, `/var/home/<kid>` | Kid data | **None.** Restic is planned, not built (#6, #13) |
 | ActivityWatch data | each PC, kid's `~/.local/share/activitywatch` | Kid data | None |
 
-**`local/` in the main clone is a link** to the `local/` folder of the old private repo's clone, next to it. Never delete
-or move that old clone: it holds the only known copy of every `local/` row above.
+**`local/` is a real folder in the main clone** (since Dec 21, 2026). It holds the only current copy of every `local/`
+row above. Never run `git clean -x` or `-X` in the main clone, and never delete the clone: both would erase it.
+The old private clone next to it keeps a copy from the day of the move. It gets no new data.
 
 ## 6. Health checks (run these; compare with the expected result)
 
