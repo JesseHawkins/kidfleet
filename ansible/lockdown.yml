@@ -22,6 +22,13 @@
       ansible.builtin.set_fact:
         present_users: "{{ homes.results | selectattr('stat.exists') | map(attribute='item') | list }}"
 
+    - name: No links on the way (root changes these folders)
+      ansible.builtin.include_tasks: tasks/no-links.yml
+      vars:
+        nl_paths: "{{ present_users | product(['.local', '.local/share', '.local/share/flatpak', '.local/share/flatpak/repo',
+                      '.local/share/flatpak/db', '.local/share/flatpak/overrides']) | map('join', '/')
+                      | map('regex_replace', '^', '/var/home/') | list }}"
+
     - name: Share folder owned by the user
       ansible.builtin.file:
         path: "/var/home/{{ item }}/.local/share"

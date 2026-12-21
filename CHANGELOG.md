@@ -11,10 +11,18 @@ sections of [`docs/plan.md`](docs/plan.md).
 ## [Unreleased]
 
 ### Security
+- The scripts and playbooks that run as root on the PCs treat every file in a kid's home as untrusted input:
+  a shared module (`hawkins_safe.py`) reads such files, and per-user tasks work with the kid's own rights.
+- The credit engine and the guard keep running for every user when one user's data is damaged or odd. Data
+  that a watcher would not write counts as "watcher down". The guard and the display helper have time limits.
 - `admin/privacy-check.py` finds more forms of a private value, and also checks file names, staged
   content, branches, tags and binary files. The pre-push hook takes its settings from the main clone, so it
   works from every worktree, and it stops the push when it cannot check. Run
   `python3 admin/kidfleet-setup.py apply` once to install the new hook.
+
+### Removed
+- The playbook task and settings for the Timekpr client's warning levels. That client has not started for the
+  kids since Dec 17; the credit engine sends the warnings.
 
 ## [2.0.0] - 2026-12-20
 

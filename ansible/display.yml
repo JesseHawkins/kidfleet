@@ -11,6 +11,9 @@
   become: true
   gather_facts: false
   tasks:
+    - name: Folders and the safe-read module
+      ansible.builtin.include_tasks: tasks/safe-files.yml
+
     - name: Script
       ansible.builtin.copy:
         src: hawkins-dummy-display.py
@@ -41,6 +44,8 @@
           [Service]
           Type=oneshot
           ExecStart=/usr/local/libexec/hawkins-dummy-display
+          # The login screen waits for this unit: never hold it for long.
+          TimeoutStartSec=20
 
           [Install]
           WantedBy=graphical.target

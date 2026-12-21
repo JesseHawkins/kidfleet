@@ -21,6 +21,9 @@
         group: root
         mode: "0755"
 
+    - name: Folders and the safe-read module
+      ansible.builtin.include_tasks: tasks/safe-files.yml
+
     - name: Guard script
       ansible.builtin.copy:
         src: hawkins-guard.py
@@ -68,6 +71,8 @@
           [Service]
           Type=oneshot
           ExecStart={{ guard_bin }}
+          # Longer than its own waits (journal, two screenshots, ntfy). Without it a hung run stops all later runs.
+          TimeoutStartSec=180
         owner: root
         group: root
         mode: "0644"

@@ -12,6 +12,7 @@ one PC, Dec 18). The layout "plug alone" stays KWin's default (on).
 
 Runs as root at boot before the login screen (hawkins-dummy-display.service), when no KWin runs, so no
 running KWin overwrites the change. Changes nothing when the file already has the layout.
+Each file is read and written with the rights of the user who owns that home folder.
 Usage: hawkins-dummy-display [--root DIR] [--dry-run]
 """
 import copy
@@ -20,6 +21,9 @@ import json
 import os
 import sys
 import uuid
+
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), "/usr/local/libexec/hawkins"]
+from hawkins_safe import as_user, read_file  # noqa: E402
 
 CONF = "/etc/hawkins/dummy-display.json"
 
@@ -80,6 +84,25 @@ def fix(doc, dummy_ids, template, monitors):
     return changed
 
 
+def owner(path):
+    """(uid, gid) of the home folder that holds path. Its parent folder is root's, so this is not the kid's choice."""
+    st = os.stat(path[:path.rindex("/.config/")])
+    return st.st_uid, st.st_gid
+
+
+def write(path, doc, new):
+    """Replace path in one step. Runs as the user, so a link cannot reach a file the user cannot write."""
+    mode = 0o600 if new else os.stat(path, follow_symlinks=False).st_mode & 0o777
+    tmp = path + ".hawkins-tmp"
+    if os.path.lexists(tmp):
+        os.unlink(tmp)
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "w") as fh:
+        json.dump(doc, fh, indent=4)
+        fh.write("\n")
+        os.fchmod(fh.fileno(), mode)
+    os.replace(tmp, path)
+
+
 def main(argv):
     root = argv[argv.index("--root") + 1] if "--root" in argv else ""
     dry = "--dry-run" in argv
@@ -99,32 +122,29 @@ def main(argv):
             new.add(f)
     for f in files:
         try:
-            docs[f] = [] if f in new else json.load(open(f))
-        except (OSError, ValueError) as err:
+            with as_user(*owner(f)):
+                doc = [] if f in new else json.loads(read_file(f))
+            for o in sections(doc)[0]:
+                if o.get("edidIdentifier") in ids:
+                    template = template or o
+                elif (o.get("edidIdentifier"), o.get("edidHash")) not in seen:
+                    seen.add((o.get("edidIdentifier"), o.get("edidHash")))
+                    monitors.append(o)
+            docs[f] = doc
+        except Exception as err:  # noqa: BLE001 (the user can write anything here; the other users still count)
             print("%s: skipped (%s)" % (f, err))
-            continue
-        for o in sections(docs[f])[0]:
-            if o.get("edidIdentifier") in ids:
-                template = template or o
-            elif (o.get("edidIdentifier"), o.get("edidHash")) not in seen:
-                seen.add((o.get("edidIdentifier"), o.get("edidHash")))
-                monitors.append(o)
     template = template or conf.get("template")       # a PC whose users never saw the plug yet
     for f, doc in docs.items():
-        if not fix(doc, ids, template, monitors):
-            print("%s: ok" % f)
-            continue
-        print("%s: %s" % (f, "would change" if dry else "changed"))
-        if dry:
-            continue
-        st = os.stat(os.path.dirname(f) if f in new else f)
-        tmp = f + ".hawkins-tmp"
-        with open(tmp, "w") as fh:
-            json.dump(doc, fh, indent=4)
-            fh.write("\n")
-        os.chown(tmp, st.st_uid, st.st_gid)
-        os.chmod(tmp, 0o600 if f in new else st.st_mode & 0o7777)
-        os.replace(tmp, f)
+        try:
+            if not fix(doc, ids, template, monitors):
+                print("%s: ok" % f)
+                continue
+            if not dry:
+                with as_user(*owner(f)):
+                    write(f, doc, f in new)
+            print("%s: %s" % (f, "would change" if dry else "changed"))
+        except Exception as err:  # noqa: BLE001 (as above)
+            print("%s: skipped (%s)" % (f, err))
     return 0
 
 

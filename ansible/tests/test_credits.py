@@ -415,4 +415,46 @@ with tempfile.TemporaryDirectory() as tmp:
                          {"id": "m2", "user": "ben", "text": "Not this time."}]}
     hc.run_user(conf, inp2, "ben", at(6, 55))
     check(("Not accepted yet: Feed the dog.", True) in urg and ("Not this time.", False) in urg, "sticky notice urgency: %r" % urg)
+
+# --- odd data from the kid's watcher or files: that user fails closed, the next user is still counted ---
+def event(**kw):
+    return dict({"timestamp": "2026-12-15T17:00:00+00:00", "duration": 5, "data": {"app": FF, "title": YT}}, **kw)
+
+
+check(hc.aw_event(event())[2] == {"app": FF, "title": YT}, "a normal event")
+check(hc.aw_event(event(data={"app": None}))[2] == {"app": "", "title": ""}, "missing text counts as empty")
+for odd in (event(data={"app": ["x"], "title": ""}), event(data={"app": FF, "title": 5}), event(data=[1]),
+            event(duration=float("nan")), event(duration=float("inf"))):
+    try:
+        hc.aw_event(odd)
+    except ValueError:
+        continue
+    raise SystemExit("FAIL: odd event accepted: %r" % odd)
+
+with tempfile.TemporaryDirectory() as d:
+    hc2 = importlib.util.module_from_spec(spec)          # a fresh copy: the tests above replaced some functions
+    spec.loader.exec_module(hc2)
+    hc2.VAR, hc2.CONF, hc2.TK_LOG = d, os.path.join(d, "conf.json"), os.path.join(d, "none.log")
+    pathlib.Path(hc2.CONF).write_text(json.dumps(dict(CONF, mode="observe", users=["ben", "guest", "ada"])))
+    hc2.pwd.getpwnam = lambda u: type("P", (), {"pw_uid": os.getuid(), "pw_dir": d})
+    hc2.sessions, hc2.game_ids, hc2.process_running = lambda u: (True, True), lambda *a: [], lambda *a: True
+    hc2.aw_genuine, hc2.notify, hc2.center = lambda *a: True, lambda *a, **k: None, lambda *a, **k: None
+    answers = {"buckets": ["aw-watcher-window_x", "aw-watcher-afk_x"], "events": [event(data={"app": FF, "title": 5})]}
+    hc2.aw_json = lambda url: answers["events" if "/events" in url else "buckets"]
+    def boom(user):
+        if user == "guest":
+            raise TypeError("unexpected")
+        return None
+    real_kind = hc2.day_kind
+    hc2.day_kind = lambda day, user, inp: boom(user) or real_kind(day, user, inp)
+    for u in ("ben", "ada"):
+        hc2.save(os.path.join(d, "state", u + ".json"), dict(hc2.new_ledger(dt.date.today().isoformat(), "school", ""),
+                                                            last=dt.datetime.now().timestamp() - 30))
+    status = hc2.main()
+    led = {u: json.loads(pathlib.Path(d, "state", u + ".json").read_text()) for u in ("ben", "ada")}
+    midnight = dt.datetime.combine(dt.date.today(), dt.time()).timestamp()
+    if dt.datetime.now().timestamp() - midnight > 60:   # a step never reaches back over midnight
+        for u in led:
+            check(led[u]["fun_spent"] + led[u]["over"] > 25 and led[u]["aw_down"] > 25, "%s fails closed: %r" % (u, led[u]))
+    check(status == 1, "main reports the user it could not run")
 print("credits tests: PASS")
