@@ -1,22 +1,19 @@
 ---
 # yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
-# image will be published to ghcr.io/<user>/<name>
+# Published by .github/workflows/build.yml as ghcr.io/<owner>/<name>.
 name: kidfleet
-# description will be included in the image's metadata
 description: Locked-down Bazzite KDE for kids' PCs, with screen time, rewards and parent tools (kidfleet)
 
-# the base image to build on top of (FROM) and the version tag to use
-# stock Bazzite KDE desktop image, Intel/AMD graphics
+# Stock Bazzite KDE desktop, Intel/AMD graphics. "stable" moves with Bazzite: the nightly build takes its updates.
 base-image: ghcr.io/ublue-os/bazzite
-image-version: stable # You can pin to a specific version of Fedora as well
+image-version: stable
 
-# module configuration, executed in order
-# you can include multiple instances of the same module
+# Run in this order.
 modules:
   - type: files
     files:
       - source: system
-        destination: / # copies files/system/* (* means everything inside it) into your image's root folder /
+        destination: /
 
   # Timekpr-nExT screen time (not in Fedora repos; johanh COPR is upstream's
   # recommended Fedora source). Pinned: bump by hand after testing.
@@ -43,11 +40,11 @@ modules:
 
   - type: default-flatpaks
     configurations:
-      - notify: false # Send notification after install/uninstall is finished (true/false)
+      - notify: false
         scope: system
-        # If no repo information is specified, Flathub will be used by default
-        install: # system flatpaks we want all users to have and not remove
-          # Generated from catalog/software.yml (47 apps) plus Prism Launcher (Minecraft).
+        install:                       # from Flathub, for all users
+          # The Flatpaks of catalog/software.yml, plus Prism Launcher (Minecraft).
+          # Kept in step by hand; `python3 catalog/gen_menu.py --check` compares them.
           - com.calibre_ebook.calibre
           - com.github.flxzt.rnote
           - com.github.johnfactotum.Foliate
@@ -103,5 +100,7 @@ modules:
       enabled:
         - sshd.service
         - timekpr.service
+      masked:
+        - tailscaled.service           # not used here; Bazzite ships it disabled
 
-  - type: signing # this sets up the proper policy & signing files for signed images to work fully
+  - type: signing                  # the PCs accept only images signed with cosign.pub

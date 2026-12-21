@@ -3,8 +3,8 @@
 # Why from source: the v0.4.0 release files have no build attestations.
 # Pinned: tag v0.4.0 at commit c32ca62c66e6ff4f2949b841ec20d30c778d11ba, Fedora 45 image by digest,
 # cargo --locked (Cargo.lock in the tag). Fedora's rust and -devel packages are whatever F45 ships.
-# Output: local/awatcher/awatcher-0.4.0 (gitignored). ansible/credits.yml checks its sha256
-# (awatcher_sha256 in group_vars/kidpcs.yml): update that value after a rebuild.
+# Output: local/awatcher/awatcher-<version> (gitignored). ansible/credits.yml checks its sha256:
+# after a rebuild, update awatcher_src and awatcher_sha256 in group_vars/kidpcs.yml.
 # Usage: bash admin/build-awatcher.sh
 set -euo pipefail
 TAG=v0.4.0
@@ -20,5 +20,5 @@ podman run --rm -v "$W/src:/src:Z" -v "$W/out:/out:Z" "$IMAGE" sh -ec '
   dnf -y -q install cargo rust gcc pkgconf-pkg-config openssl-devel dbus-devel libxkbcommon-devel wayland-devel libxcb-devel >/dev/null
   cd /src && cargo build -q --release --locked --features=bundle
   cp target/release/awatcher /out/awatcher'
-install -m 0755 "$W/out/awatcher" "$OUT/awatcher-0.4.0"
-sha256sum "$OUT/awatcher-0.4.0"
+install -m 0755 "$W/out/awatcher" "$OUT/awatcher-${TAG#v}"
+sha256sum "$OUT/awatcher-${TAG#v}"

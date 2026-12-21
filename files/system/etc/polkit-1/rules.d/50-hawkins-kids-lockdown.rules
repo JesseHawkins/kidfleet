@@ -1,5 +1,5 @@
-// Kid PCs: only members of wheel may install, remove or reconfigure Flatpaks.
-// Updates run as root (uupd), so kids do not need these actions. Refs #18.
+// Kid PCs: only members of wheel may install, remove or reconfigure Flatpaks (old#18), or use the
+// setup actions that Bazzite allows for every user. Updates run as root (uupd), so kids need none of these.
 polkit.addRule(function(action, subject) {
     var denied = [
         "org.freedesktop.Flatpak.app-install",
@@ -10,7 +10,12 @@ polkit.addRule(function(action, subject) {
         "org.freedesktop.Flatpak.runtime-update",
         "org.freedesktop.Flatpak.modify-repo",
         "org.freedesktop.Flatpak.configure-remote",
-        "org.freedesktop.Flatpak.override-parental-controls"
+        "org.freedesktop.Flatpak.override-parental-controls",
+        "org.bazzite.policykit.privileged.user.setup",
+        "org.bazzite.policykit.waydroid.container.start",
+        "org.bazzite.policykit.waydroid.container.stop",
+        "org.bazzite.policykit.waydroid.container.restart",
+        "org.bazzite.policykit.waydroid.fix.controllers"
     ];
     if (denied.indexOf(action.id) >= 0 && !subject.isInGroup("wheel")) {
         return polkit.Result.NO;

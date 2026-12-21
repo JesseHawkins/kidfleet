@@ -225,7 +225,7 @@ earlier attempt. Konsole was launched from Ben's start menu on Nov 30 at 5:10 PM
 
 ## Warnings before time runs out (Dec 4)
 
-- Jesse wants warnings at 15, 10, 5, 2 and 1 minutes, for game time and for the day's clock. Timekpr does this itself: client settings `NOTIFICATION_LEVELS` and `PLAYTIME_NOTIFICATION_LEVELS` in each user's `~/.config/timekpr/timekpr.conf` (`seconds[priority]`, 3 low, 2 warning, 1 important, 0 critical). Set by `ansible/timekpr.yml`; new accounts get them from `/etc/skel`.
+- Jesse wants warnings at 15, 10, 5, 2 and 1 minutes, for game time and for the day's clock. Timekpr does this itself: client settings `NOTIFICATION_LEVELS` and `PLAYTIME_NOTIFICATION_LEVELS` in each user's `~/.config/timekpr/timekpr.conf` (`seconds[priority]`, 3 low, 2 warning, 1 important, 0 critical). Until Dec 17 this was in use. Now the client does not start for the kids, and the credit engine sends the warnings.
 - Lesson: for normal time the first level after login is silent (client code ignores the first level change), so the list starts with a silent `3600[3]`. Game time has no such gap. Proven on ben: 15-minute warning fired for both.
 - Lesson: this also answers #57. Game-time warnings do work. The old test never crossed the default 180 s level.
 - Lesson: at 0 time left the server sends a critical "0 seconds left" message every `TIMEKPR_FINAL_NOTIFICATION_TIME` seconds. Default 60 gave about 60 per hour all night while the PC was locked out. Now 3600. Measured on ben: 0 such messages in 3 minutes. Critical messages ignore the client's "show all" switch, so only the server value can fix it.
