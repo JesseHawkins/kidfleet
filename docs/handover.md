@@ -112,6 +112,10 @@ or move that old clone: it holds the only known copy of every `local/` row above
 | Offline tests | `bash ansible/tests/run.sh` | `PASS` |
 | PC disk | `ssh jesse@kidpc-<pc> df -h /var/home` | Under 80 %. **`/` shows 100 %: normal** (read-only composefs image) |
 
+**When the NAS is off** (seen Dec 20): alerts, phone commands and chores stop, because ntfy and TidyQuest run there. The
+kids' limits still hold (the PCs count by themselves), and the web filter works through the origin server. Expect
+`kidpc-webgames` and `kidpc-weekly` as failed units: both catch up by themselves when the NAS is back.
+
 ## 7. Alerts that already exist (consume them; do not duplicate)
 
 All go to ntfy `kidpcs`: blocked-site lookups (homelab, 2 min), Firefox VPN or Mozilla account or
