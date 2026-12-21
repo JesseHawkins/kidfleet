@@ -13,16 +13,39 @@ import os
 import pathlib
 import shutil
 import socket
+import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import site_config as sc  # noqa: E402
 
 ROOT = sc.ROOT
+HOOK_MARK = "Installed by admin/kidfleet-setup.py"
+# Worktrees share this hook but have no local/ of their own, so the settings come from the main clone.
 HOOK = """#!/bin/sh
-# Installed by admin/kidfleet-setup.py: block a push that carries a private value from local/site.yml.
-exec python3 -I "$(git rev-parse --show-toplevel)/admin/privacy-check.py" --history
-"""
+# %s: block a push that carries a private value from local/site.yml.
+main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+KIDFLEET_SITE="$main/local/site.yml"
+export KIDFLEET_SITE
+[ -r "$KIDFLEET_SITE" ] || { echo "pre-push: cannot read $KIDFLEET_SITE, push stopped" >&2; exit 1; }
+exec python3 -I "$(git rev-parse --show-toplevel)/admin/privacy-check.py" --history --require-site
+""" % HOOK_MARK
+
+
+def install_hook(repo=ROOT):
+    """Install the pre-push hook. A hook that this script did not write stays; returns False then."""
+    hook = pathlib.Path(subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--path-format=absolute", "--git-path", "hooks/pre-push"],
+        check=True, capture_output=True, text=True).stdout.strip())
+    if hook.exists() and HOOK_MARK not in hook.read_text(errors="replace"):
+        print("CHECK  %s is not ours and was not replaced. Call admin/privacy-check.py --history "
+              "--require-site from it." % hook)
+        return False
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text(HOOK)
+    hook.chmod(0o755)
+    print("installed %s (privacy-check --history before every push)" % hook)
+    return True
 
 
 def init():
@@ -44,13 +67,7 @@ def apply():
     wall.write_text("# From local/site.yml by admin/kidfleet-setup.py. The only client the wall server answers.\n"
                     "WALL_CLIENT_IP=%s\n" % site["network"]["kindle_ip"])
     print("wrote %s" % wall)
-    hooks = ROOT / ".git/hooks"
-    if hooks.is_dir():
-        hook = hooks / "pre-push"
-        hook.write_text(HOOK)
-        hook.chmod(0o755)
-        print("installed %s (privacy-check --history before every push)" % hook)
-    bad = 0
+    bad = 0 if install_hook() else 1
     for kid, v in site["kids"].items():
         try:
             ip = socket.gethostbyname(v["pc"])
