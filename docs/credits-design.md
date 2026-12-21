@@ -9,7 +9,7 @@ The PCs are for exploring, making and learning first. Games and videos keep it f
 see their own limits and earn more. Parents stay in control without watching all day, and change
 the rules from data, not gut feel. The family leans liberal; the system makes the limits hold.
 
-Evidence that started it (from `admin/kidpc-usage-snapshot.py`, #89):
+Evidence that started it (from `admin/kidpc-usage-snapshot.py`, old#89):
 - Sat Dec 12, one kid: PC session 09:00 to 20:00 with no idle time; games 09:09 to 19:30, closed only
   by the end of the window. The window was the only limit: a 10-hour window allowed a 9-hour day.
 - One kid's YouTube grew to 2 to 3 hours a day on top of games (Dec 11 to 14).
@@ -77,7 +77,7 @@ Health 2015; Valkenburg et al.); token economy meta-analysis K-5 (PubMed 3478478
  │  drives Timekpr: time left,          ├───────────┼> FUN empty or outside window get the│
  │   PlayTime left (Timekpr enforces)   │           │  [block] list + YouTube in AdGuard  │
  │  notices to the kid (notify-send)    │           │ kidpc-infractions: alerts + kid     │
- │  "My Screen Time" page (localhost)   │           │  notice on bypass tries             │
+ │  "My Screen Time" window             │           │  notice on bypass tries             │
  │  state.json, events.jsonl            │           │ usage snapshot (nightly), weekly    │
  └──────────────────────────────────────┘           │  report with sale suggestions (Sun) │
                                                     └────────────────────────────────────┘
@@ -103,24 +103,24 @@ Why this shape:
 | Parent fatigue: too many alerts, approvals all day | Alerts grouped; kid requests limited to 2 a day; awards are one tap; weekly report instead of live watching |
 | No way to handle real life (sick, guests, holidays) | Calendar, sick day, free day, bonus, all from the phone |
 | Rules dropped over a long break | Break rules set before Dec 19; trial Dec 17 to 18 |
-| Arms race with a techy kid | Fail closed: if the watcher stops, games still cost FUN (process based) and the guard restarts the watcher and alerts; admin rights stay with Jesse; DNS bypass closed (#90); bypass tries get a notice, not silence |
+| Arms race with a techy kid | Fail closed: if the watcher stops, games still cost FUN (process based) and the guard restarts the watcher and alerts; admin rights stay with Jesse; DNS bypass closed (old#90); bypass tries get a notice, not silence |
 | "Everything is educational" | All games spend FUN; parents choose sales, not kids |
 | Measuring time, not quality | Report shows what the time went to; sales steer toward Khan Academy, making things |
 | Data without decisions | Weekly report ends with 2 to 3 proposed changes and one-tap sale buttons |
 | Parents disagree | Both parents get the same alerts and buttons; the plan is written down |
-| System breaks during break, nobody notices | Health checks: engine heartbeat to homelab, alert if a PC stops reporting while on |
+| System breaks during break, nobody notices | The guard on the PC alerts when the engine stops. Not built: a heartbeat to homelab, so nobody is told when a PC or its network fails (#7) |
 
 ## 6. Delivery plan
 
 | Date | What | Done when |
 | --- | --- | --- |
-| Dec 15 | awatcher and aw-watcher-web on all PCs (also better data now); DNS bypass closed (#90) | Ben's focused app and tab URL show per minute; `dig @1.1.1.1` fails on the PCs |
+| Dec 15 | awatcher and aw-watcher-web on all PCs (also better data now); DNS bypass closed (old#90) | Ben's focused app and tab URL show per minute; `dig @1.1.1.1` fails on the PCs |
 | Dec 15-16 | Credit engine with Timekpr control, notices, kid page; homelab listener; calendar with holidays; FUN-empty DNS block | Ben test account passes the scenario list (section 7) |
 | Dec 16 | One-page Family Screen Plan; parent cheat sheet | Jesse approves the text |
 | Dec 17-18 | Trial on all three PCs, real rules | No unfair cut-off; daily check by Claude |
 | Dec 19 | Break starts with credits | |
 | Dec 20 (Sun) | First weekly report with sale suggestions | Report reaches both parents |
-| After break | Parent web panel, desktop widget, penalties switch, Grafana (#36) | |
+| After break | Parent web panel, desktop widget, penalties switch, Grafana (#14) | |
 
 ## 7. Test scenarios (QA)
 

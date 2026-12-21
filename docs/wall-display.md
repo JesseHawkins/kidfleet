@@ -1,4 +1,4 @@
-# Wall display (#101)
+# Wall display (old#101)
 
 A Kindle Paperwhite 4 on the wall shows the day for all three kids: day kind, next break, FUN and PC TIME
 left with bars, FUN hours, bank, and sales. It refreshes every 5 minutes.
@@ -20,6 +20,7 @@ Preview without the Kindle: `python3 admin/kidpc-wall.py --out /tmp/wall` and op
 
 Homelab (Claude):
 ```
+python3 admin/kidfleet-setup.py apply          # writes local/wall.env; docker compose needs it
 bash admin/kidpc-schedule-timer.sh install
 docker compose -f admin/wall/docker-compose.yml up -d
 ```
@@ -68,14 +69,15 @@ Still unproven: many days of unattended running (RTC wake and Wi-Fi reconnect).
 
 More surprises:
 - `/api/display` must be compact JSON. The client reads it with `sed` and needs `"image_url":"..."` with no space.
-  With spaces the Kindle polled every 64 s and never fetched the image (fixed in #121).
+  With spaces the Kindle polled every 64 s and never fetched the image (fixed in old#121).
 - While TRMNL runs, the Kindle UI is stopped and USB shows no drive (`Media removed` in `dmesg`). That is normal. Hold the
   power button about 40 s to get the UI back.
 - Browsing `http://192.0.2.245:8091/` from homelab gets 403: the source address is then 192.0.2.245, not 127.0.0.1.
   Test from homelab with `http://127.0.0.1:8091/screen.png`.
 - Docker is not enabled at boot on homelab. After a reboot the wall stays stale until Docker starts.
 
-If the picture shows sideways, set `Environment=WALL_ROTATE=90` in the timer's service (or 270) and re-render.
+If the picture shows sideways, run `systemctl --user edit kidpc-wall.service` and add
+`[Service]` and `Environment=WALL_ROTATE=90` (or 270). Do not edit the unit file itself: the next `install` replaces it.
 
 ## Later (needs Jesse)
 
@@ -97,7 +99,7 @@ If the picture shows sideways, set `Environment=WALL_ROTATE=90` in the timer's s
 - Calendar test: `local/venv/bin/python3 -I ansible/tests/test_wall.py` (plain python3 skips that part).
 - Too small across the room? A 7.5 inch TRMNL panel uses the same `/api/display` and the same picture logic.
 
-## Bath day (Jesse, Dec 17, #142)
+## Bath day (Jesse, Dec 17, old#142)
 
 - On odd-numbered dates the header shows a bathtub icon and BATH DAY! between the day name and the temperature, all day.
 - Icon: U+1F6C1 from the black and white Noto Emoji font (`google-noto-emoji-fonts`, on homelab). Without that font

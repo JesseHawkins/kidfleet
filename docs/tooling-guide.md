@@ -8,10 +8,36 @@ Examples here use kids ada, ben and cleo on `kidpc-ada`, `kidpc-ben` and `kidpc-
 
 ## 0. Set up a clone for your home
 
-1. `python3 admin/kidfleet-setup.py init`, then edit `local/site.yml`.
+What must exist first:
+
+- A Linux server on the LAN ("homelab") with ansible-core, Podman (or Docker) and the GitHub CLI. It runs this clone.
+- An [ntfy](https://ntfy.sh) server with topics `kidpcs` (alerts) and `kidpcs-ctl` (parent commands).
+- Two AdGuard Home servers (origin and replica). The PCs use them as their only DNS.
+- PCs on your own image (README, "Using the image") that accept SSH from homelab with a key.
+- Optional: TidyQuest (chores), a UniFi gateway (`admin/unifi-kid-dns.py`), a Kindle (`docs/wall-display.md`).
+
+Secret files, mode 0600, `KEY=value` lines. The two paths for AdGuard and UniFi are set in `local/site.yml`:
+
+| File | Keys | Needed by |
+| --- | --- | --- |
+| `secrets.adguard_env` | `ADGUARD_ORIGIN_URL`, `_USER`, `_PASS`; the same three for `ADGUARD_REPLICA_` | web filter, alerts, reports |
+| `secrets.unifi_env` | `UNIFI_KEY` | `admin/unifi-kid-dns.py` only |
+| `local/secrets/ntfy-kidpcs.env` | `NTFY_URL`, `NTFY_TOPIC`, `NTFY_TOKEN` | alerts, guard |
+| `local/secrets/ntfy-kidpcs-ctl.env` | `NTFY_URL`, `NTFY_TOPIC`, `NTFY_CTL_TOPIC`, `NTFY_CTL_TOKEN`, `NTFY_BUTTON_TOKEN` | phone commands, answer buttons |
+| `local/secrets/tidyquest.env` | `TQ_URL`, `TQ_HOST`, `TQ_USER`, `TQ_PASS` | chores |
+| `local/secrets/family-calendar.url` | one line: the private iCal link | wall display |
+
+Then, in this order:
+
+1. `python3 admin/kidfleet-setup.py init`, then edit `local/site.yml`. Put your hours and FUN rules in `ansible/group_vars/kidpcs.yml`.
 2. `python3 admin/kidfleet-setup.py apply`: writes `local/wall.env`, installs the pre-push privacy hook, checks DNS per PC.
-3. `bash admin/kidpc-schedule-timer.sh install`: the homelab timers run from this clone.
-4. Before a push the hook runs `python3 admin/privacy-check.py --history`. Run it by hand any time.
+3. `bash admin/build-awatcher.sh`: builds the activity watcher. `credits.yml` stops without it.
+4. In `ansible/`: `ansible-playbook build-sudo.yml -K`, then `timekpr.yml`, `firefox-policy.yml`, `guard.yml` (it needs
+   the Firefox policy), `credits.yml`, `lockdown.yml`, `display.yml`, `maintenance.yml`. Start with
+   `credits_mode: observe`: the credit engine then counts only. The Timekpr hours hold from the first run.
+5. `bash admin/kidpc-schedule-timer.sh install`: the homelab timers run from this clone. No TidyQuest? Then run
+   `systemctl --user disable --now kidpc-tidyquest.service`.
+6. Before a push the hook runs `python3 admin/privacy-check.py --history`. Run it by hand any time.
 
 ## 1. See what the kids did
 
@@ -29,7 +55,7 @@ Examples here use kids ada, ben and cleo on `kidpc-ada`, `kidpc-ben` and `kidpc-
   come from `kidpc-usage.sh`, not the web report.
 - Its sections: block-list hits, ask-list hits, "looks like a game, not listed", other sites.
 
-### Usage history (data before any change in access, #89)
+### Usage history (data before any change in access, old#89)
 
 - Timer `kidpc-usage-snapshot` (20:10 and 23:50) saves one file per kid per day in `local/usage/<kid>/`
   (gitignored, mode 700). It keeps what AdGuard drops after 7 days. Backfill: `collect --days 8`.
@@ -43,10 +69,10 @@ Examples here use kids ada, ben and cleo on `kidpc-ada`, `kidpc-ben` and `kidpc-
 - Admin tests from a kid PC look like the kid. Add the window to `local/usage/test-windows.txt`
   (`kid start end note`); the report leaves those lookups out. Better: test with AdGuard's
   `check_host` API, not `dig` on the kid PC.
-- Focus time (which window was in front, idle) comes from awatcher (credit engine, #94); Firefox tab
+- Focus time (which window was in front, idle) comes from awatcher (credit engine, old#94); Firefox tab
   addresses from aw-watcher-web feed the weekly report's "Websites" line (Dec 18).
 
-### Alerts on the phone (ntfy topic `kidpcs`, #86)
+### Alerts on the phone (ntfy topic `kidpcs`, old#86)
 
 Subscribe to `kidpcs` in the ntfy app (server `https://ntfy.example.com`, your `jesse` login).
 Publisher: write-only user `pub-kidpcs`; token in `local/secrets/ntfy-kidpcs.env` (gitignored).
@@ -78,9 +104,9 @@ Publisher: write-only user `pub-kidpcs`; token in `local/secrets/ntfy-kidpcs.env
 | Sale for a week | `python3 admin/kidpc-credits.py sale --meter pc --rate 0.5 --match app=krita Story and drawing` |
 | Mode: observe (count only) or enforce | `credits_mode` in `ansible/group_vars/kidpcs.yml`, then `ansible-playbook credits.yml` |
 
-Chores (#167): kids tick chores in TidyQuest; the parents get "Cleo did: Put away backpack" on `kidpcs` with
+Chores (old#167): kids tick chores in TidyQuest; the parents get "Cleo did: Put away backpack" on `kidpcs` with
 Approve and Reject buttons. Approve adds FUN (1 coin = 1 minute); reject un-ticks it and the kid gets a notice that stays
-until clicked. Service: `kidpc-tidyquest.service` (user unit, copy from `admin/systemd/`, `systemctl --user enable --now`).
+until clicked. Service: `kidpc-tidyquest.service` (user unit, installed by `bash admin/kidpc-schedule-timer.sh install`).
 Status: `python3 admin/kidpc-tidyquest.py status`. One pass: `python3 admin/kidpc-tidyquest.py poll`.
 Config: `local/secrets/tidyquest.env` (TQ_URL, TQ_HOST, TQ_USER, TQ_PASS; TidyQuest admin account `bridge`).
 Set chore values in TidyQuest (task coins). Keep kid chores in assignment mode "first".
@@ -89,8 +115,8 @@ Every change is pushed to the PCs at once; the `kidpc-credits.timer` pushes ever
 that was off catches up. Breaks and holidays come from each kid's school calendar (`local/calendars/`). On each PC the
 engine logs every 30 s to `/var/lib/hawkins-credits/log/<date>.jsonl` (root, 14 days).
 
-From the phone (#96): in the ntfy app, subscribe to topic `kidpcs-ctl` and type a command. The reply
-arrives on `kidpcs` within seconds. both parents can write to it.
+From the phone (#25): in the ntfy app, subscribe to topic `kidpcs-ctl` and type a command. The reply
+arrives on `kidpcs` within seconds. Both parents can write to it.
 
 | Type | Does |
 | --- | --- |
@@ -100,7 +126,7 @@ arrives on `kidpcs` within seconds. both parents can write to it.
 | `free all`, `offday all 2027-01-05`, `school ada`, `clear ben` | other day kinds; `offday all` for a snow day |
 | `no ben` / `no ben after dinner` | answer a kid's ask with no (the kid gets a notice) |
 | `apply 2` | start sale 2 from the weekly report (`admin/kidpc-weekly.py report` prints it any day) |
-| `tq approve 12` / `tq reject 12` | a TidyQuest chore tick (the chore message buttons send this, #167) |
+| `tq approve 12` / `tq reject 12` | a TidyQuest chore tick (the chore message buttons send this, old#167) |
 | `help` | the list |
 
 Listener: `admin/kidpc-ctl.py` (user unit `kidpc-ctl.service`, installed by `kidpc-schedule-timer.sh`).
@@ -123,7 +149,7 @@ Token file: `local/secrets/ntfy-kidpcs-ctl.env` (users `ctl-kidpcs` and `btn-kid
 4. Check it: `python3 admin/kidpc-webgames-dns.py --status` (windows, section state on both
    servers, AdGuard's verdict for a game, TikTok, a casino, YouTube and ClassLink per kid).
    Preview another time: `python3 admin/kidpc-webgames-dns.py --dry-run --at "2026-12-14 16:20"`.
-   FUN used up (#98): enforced kids with FUN 0 also lose `[fun-empty]` (YouTube). Test or force it for
+   FUN used up (old#98): enforced kids with FUN 0 also lose `[fun-empty]` (YouTube). Test or force it for
    one minute: `python3 admin/kidpc-webgames-dns.py --empty cleo` (the next timer run puts it back).
 5. Turn it off: `systemctl --user disable --now kidpc-webgames.timer`, then delete the section
    between `! BEGIN hawkins-webgames` and `! END hawkins-webgames` in the AdGuard UI.
@@ -153,9 +179,9 @@ Regular videos play. Kids cannot add Firefox extensions. Apply after a change:
    google-chrome --headless --no-pdf-header-footer --print-to-pdf=local/house-schedule.pdf local/house-schedule.html
    ```
    Print `local/house-schedule.pdf` (B&W, letter landscape, one page).
-5. Commit the yml, html and pdf in one PR.
+5. Commit the yml in one PR. The chart stays in `local/`, which git ignores.
 
-School breaks and holidays (#97): one calendar file per school in `local/calendars/<school>.txt`
+School breaks and holidays (old#97): one calendar file per school in `local/calendars/<school>.txt`
 (lines like `out of school: 2026-12-19 to 2027-01-03   # winter break`), and `local/calendars/kids.txt`
 says which school each kid goes to (`ben: example-school`). The folder is gitignored; the format is in
 `ansible/calendars.example/`. A kid changes school: edit one line in `kids.txt`. A new school year:
@@ -163,9 +189,9 @@ add its lines to the school's file. A snow day: `python3 admin/kidpc-credits.py 
 Check: `python3 -I ansible/tests/test_school_calendar.py` parses the real files, and
 `python3 admin/kidpc-credits.py status` shows each kid's school and next day off. A timer on homelab applies the calendar daily at 00:10, and the
 web game DNS timer follows the same windows (`bash admin/kidpc-schedule-timer.sh install|remove`
-installs both). Force a set by hand:
+sets up or removes all homelab timers and services). Force a set by hand:
 `ansible-playbook timekpr.yml -e timekpr_schedule=out_of_school`.
-Game windows are enforced to the minute by `hawkins-screentime` on each PC (every minute).
+The credit engine enforces game windows to the minute. `hawkins-screentime` does it only in observe mode.
 
 The Kindle wall display updates itself every 5 minutes from the same meters and calendars. Setup, preview and fixes: `docs/wall-display.md`.
 
@@ -190,7 +216,7 @@ The Kindle wall display updates itself every 5 minutes from the same meters and 
 | First move from stock Bazzite to the custom image | `bash admin/kidpc-rebase.sh` |
 | Wake PCs (Wake on LAN) | `bash admin/kidpc-wake.sh` |
 
-Nightly maintenance window, 22:00 to 23:00 every day (`ansible/maintenance.yml`, #150): uupd downloads and
+Nightly maintenance window, 22:00 to 23:00 every day (`ansible/maintenance.yml`, old#150): uupd downloads and
 stages the newest image and Flatpaks at 22:00; the PC reboots at 22:50 to apply them. The reboot skips a night
 when uupd still runs, when the screen is unlocked (someone uses the PC), or when held:
 `ssh jesse@kidpc-<name> 'sudo -n touch /run/hawkins-hold-reboot'` (gone at the next boot). A merge to `main`
@@ -198,29 +224,23 @@ reaches the PCs the same night; a bad image rolls back from the boot menu (previ
 Why log: `ssh jesse@kidpc-<name> journalctl -u hawkins-maintenance-reboot --since yesterday`.
 
 Git flow: issue, branch `<issue>-<slug>`, PR, wait for green build, `gh pr merge N --merge`.
-Never push to `main`. Changes under `recipes/`, `files/` or `catalog/` rebuild the image.
+Never push to `main`. A merge that changes `recipes/` or `files/` builds a new image (a catalog change writes `files/`).
 Changes under `admin/`, `ansible/` and `docs/` do not.
 
 ## 6. Per-PC settings (Ansible, in `ansible/`)
 
 Always `--check -l kidpc-ben` first. Second run = `changed=0`.
 
-| Playbook | Does |
-| --- | --- |
-| `timekpr.yml` | Screen time limits, warnings, schedules |
-| `firefox-policy.yml` | Firefox rules: DNS-over-HTTPS off, 1Password and uBlock Origin, YouTube Shorts blocked, no other extensions, no new-tab stories |
-| `lockdown.yml` | Blocks user-installed Flatpaks |
-| `menu-admin.yml` | Admin menu for jesse |
-| `principia.yml` | Principia AppImage (pinned version) |
-| `lmms.yml` | LMMS starter projects, soundfont, MIDI README |
-| `display.yml` | Dummy display plugs: off while a real monitor is connected (layout written at boot, #175) |
-| `build-sudo.yml` | Passwordless sudo for jesse. **Remove when the build ends** (`-e state=absent`, #30) |
+All playbooks, one line each: [`ansible/README.md`](../ansible/README.md). Sudo has no password while
+`build-sudo.yml` is on. Without it, add `-K` to each run. **Remove it when the build ends** (`-e state=absent`, #42).
+The daily timer and the usage history depend on it, so they need a replacement first.
 
 ## 7. Music (LMMS and the Akai MPK Mini)
 
 - Starter projects and the controller guide are in each PC at `~/Documents/lmms/projects/`.
 - Rebuild the projects: `python3 admin/make-lmms-projects.py`, then `ansible-playbook lmms.yml`.
-- Live controller input is unproven (issue #73). The README there has the test steps.
+  A project that is already on a PC stays as it is: delete it there first, if the kid did not change it.
+- Live controller input is unproven (issue #22). The README there has the test steps.
 
 ## 8. Not in the repo (done by hand)
 
@@ -229,13 +249,3 @@ Always `--check -l kidpc-ben` first. Second run = `changed=0`.
 - Minecraft: Prism Launcher has the family Microsoft account copied from Cleo (Dec 5).
   A new PC needs the same copy.
 - 1Password: installed by Firefox policy. Each kid signs in once.
-
-## 9. Open items (Dec 6)
-
-- Whitelist (deny by default) for the kid PCs (#33).
-- Remove build sudo at the end of the build (#30). It breaks the daily timer and the web report's
-  history source until a replacement is chosen.
-- Live MPK input in LMMS (#73).
-- Not built: Grafana report (#36). Focus time (awatcher) and daily usage history (#89) are built.
-- Unexplained: Ada's timer was stopped from 08:20 to 16:30 on Dec 5.
-- Steam appears to run overnight on the PCs (steam servers contacted until 01:20).

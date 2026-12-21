@@ -32,7 +32,7 @@ flowchart TB
     direction LR
     UUPD[uupd 22:00<br/>stage image] --> REBOOT[22:50 reboot<br/>new image]
     ENGINE[Credit engine<br/>every 30 s] --> TK[Timekpr-nExT<br/>enforces]
-    AW[ActivityWatch<br/>window, idle, tab URL] --> ENGINE
+    AW[ActivityWatch<br/>window, idle] --> ENGINE
   end
   GHCR --> UUPD
   ANS -->|SSH| ENGINE
@@ -51,12 +51,12 @@ only sets its balances.
 
 ```mermaid
 sequenceDiagram
-  participant AW as awatcher + aw-watcher-web
+  participant AW as awatcher
   participant E as hawkins-credits (root)
   participant T as Timekpr-nExT
   participant K as Kid session
   participant H as Homelab (ntfy, AdGuard)
-  E->>AW: focused window, idle, Firefox tab URL
+  E->>AW: focused window and its title, idle
   E->>E: classify the minute: FUN, PC TIME, sale rate, idle
   E->>E: ledger: base, bank, spent, debt
   E->>T: set time left and PlayTime left
@@ -71,7 +71,8 @@ sequenceDiagram
   E->>H: state for parent tools and the weekly report
 ```
 
-What counts as FUN: a running game process (focused or not), or Firefox in front on a FUN site.
+What counts as FUN: a running game process (focused or not), or Firefox in front on a FUN site
+(matched by the window title; tab addresses feed the weekly report only).
 Idle for 3 minutes or locked: nothing counts, except a running game.
 
 ## 3. Parent controls from the phone
@@ -81,7 +82,7 @@ flowchart LR
   P((Parent phone)) -->|typed command or button| CTL[ntfy topic kidpcs-ctl]
   CTL --> L[kidpc-ctl.service<br/>homelab listener]
   L --> J[(local/credits/*.json)]
-  J -->|every 5 min, SSH| PC[credits.json on each PC]
+  J -->|every 5 min, SSH| PC[inputs.json on each PC]
   TQ[TidyQuest chore ticks] --> B[kidpc-tidyquest bridge]
   B -->|approval with buttons| A[ntfy topic kidpcs]
   A --> P
@@ -121,7 +122,7 @@ flowchart TB
 - `/usr` is read-only. Files a package puts under `/var` reach a PC only on a fresh install, so the
   image ships factory copies plus `tmpfiles.d`. Config a daemon rewrites in `/etc` is Ansible's job.
 - `bootloader-update.service` is skipped while bootupd has nothing to install. The firmware lacks
-  the Microsoft UEFI CA 2023 certificate ([old#133](docs/history.md)).
+  the Microsoft UEFI CA 2023 certificate ([old#133](history.md)).
 
 ## 6. Hardware
 

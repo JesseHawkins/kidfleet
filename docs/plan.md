@@ -8,6 +8,9 @@ This file is the source of truth for design and decisions. Open work lives in
 [GitHub issues and milestones](https://github.com/JesseHawkins/kidfleet/milestones).
 It replaces the "Kids Linux PCs: Plan of Attack" Claude Doc (frozen Dec 2, 2026).
 
+**Issue numbers:** a bare `#N` in this file is a number of the old private repo. [`history.md`](history.md) lists them all,
+with the new number of those that are still open. A number of this repo is written as "now issue N".
+
 ## How it works
 
 | Layer | What goes there | How it changes |
@@ -17,7 +20,7 @@ It replaces the "Kids Linux PCs: Plan of Attack" Claude Doc (frozen Dec 2, 2026)
 | By hand, per PC | BIOS, account icons, wallpaper, Night Color, brightness, Steam logins | Recorded in this file |
 | Never in the repo (public) | Passwords, private keys, tokens | Ansible Vault or prompts |
 
-The image is rebuilt on every push (except `**.md`, `admin/**`, `ansible/**`) and nightly at
+The image is rebuilt on every merge that changes `recipes/` or `files/`, and nightly at
 06:00 UTC to pick up upstream Bazzite. Each PC follows `ghcr.io/jessehawkins/kidfleet:latest`
 (signed). `rpm-ostree upgrade` stages the new build; it takes effect at reboot; the previous
 deployment is kept for rollback.
@@ -34,8 +37,9 @@ config a daemon rewrites (for example `/etc/timekpr/timekpr.conf`), manage it wi
 
 `catalog/software.yml` is the source. `python3 catalog/gen_menu.py` writes the KDE menu
 (`/etc/xdg/menus/plasma-applications.menu`), folder `.directory` files and one kid-named launcher
-per app under `files/system/`. Kid folders hold launchers named for what the app does. Everything
-else sits in one top-level folder, **System Administration** (Settings and Rules, Updates and
+per app under `files/system/`. Kid folders hold launchers named for what the app does. A second menu,
+`hawkins-admin-applications.menu`, adds one top-level folder for `jesse` only (`ansible/menu-admin.yml`):
+**System Administration** (Settings and Rules, Updates and
 Software, Disks and Monitoring, Remote and Network, Game Tools, Terminal and Help). A catch-all
 `More` folder at its end collects any entry not placed, so new software never shows up in a kid
 folder. Offline test: copy the output to a temp tree on a PC and run
@@ -71,7 +75,8 @@ Per-PC change: `cd ansible && ansible-playbook <playbook>.yml --check -l kidpc-b
 Scripts run from homelab as `jesse`, not with sudo; each asks for the sudo password once.
 
 Rebuild order for one PC: stock Bazzite with `jesse` as first account, `kidpc-rebase.sh`,
-`provision-kidpcs.sh`, remote desktop (below), Ansible playbooks, restore home from the NAS.
+`provision-kidpcs.sh`, remote desktop (below), Ansible playbooks, restore home.
+**There are no backups yet** (now issues 6 and 13): copy the kid's home off the disk before you reinstall.
 
 ## Decisions
 
@@ -87,20 +92,23 @@ Rebuild order for one PC: stock Bazzite with `jesse` as first account, `kidpc-re
 | Accounts | `jesse` admin (wheel), one standard account per kid on their own PC, `guest` on every PC (reset on logout: planned) |
 | Installs | Admin only. Steam game installs allowed |
 | Steam | Steam Families. One guest Steam account in the 6th slot. Visiting adults use their own login |
-| Steam downloads | LanCache on the NAS plus Steam Local Network Game Transfers |
+| Steam downloads | Steam Local Network Game Transfers. LanCache on the NAS is planned (now issue 12) |
 | Filtering | Homelab DNS filtering, per-client schedules, always-allowed school list. Browser DoH off by policy |
-| Screen time | Timekpr-nExT 0.5.11 (johanh COPR, pinned). PlayTime with override **off**: only games are limited (the game process is killed when its time is used up, the session stays open); homework is free inside allowed hours. Override ON is wrong for this goal: it never kills the game (proven on ben, #5). Lockout: **lock**. `jesse` excluded. Two schedules, same for all kids (in school, out of school; switch with `-e timekpr_schedule=...`); `guest` has the kids' limits. PC hours use minute precision; game windows are enforced as whole hours (unaccounted `!` hours kill game processes, proven on ben Dec 3) and rounded inward |
-| Tracking | ActivityWatch with force-installed browser extension, into Grafana |
-| Monitoring | Central dashboard (Uptime Kuma or Grafana). Alerts via ntfy or email |
+| Screen time | Timekpr-nExT 0.5.11 (johanh COPR, pinned). PlayTime with override **off**: only games are limited (the game process is killed when its time is used up, the session stays open); homework is free inside allowed hours. Override ON is wrong for this goal: it never kills the game (proven on ben, #5). Lockout: **lock**. `jesse` excluded. Two schedules, same for all kids (in school, out of school; switch with `-e timekpr_schedule=...`); `guest` has the kids' limits. PC hours and game windows hold to the minute: the credit engine sets Timekpr's balances every 30 s (Dec 18; before that, game windows were whole hours) |
+| Tracking | ActivityWatch on each PC with a force-installed browser extension; day files and a weekly report on homelab. Grafana is planned (now issue 14) |
+| Monitoring | Planned: a central dashboard and an agent per PC (now issue 7). Today: health checks by hand (`handover.md`) and ntfy alerts |
 | Updates | Automatic. Image rebuilt daily |
-| Reboots | Nightly 3 AM with Wake-on-LAN; postpone once if in use, alert, force next night |
-| Backups | Restic nightly to NAS, second copy on local HDD |
+| Reboots | Nightly at 22:50, after the updates of 22:00. Skipped when the PC is in use, uupd still runs or a hold is set; tried again the next night (`ansible/maintenance.yml`, #150) |
+| Backups | Planned, not built: Restic nightly to the NAS, second copy on the local HDD (now issues 6 and 13) |
 | Remote access | SSH: `jesse` only, key only, root off (in image; key at `/usr/share/hawkins/ssh/jesse.pub`). KRdp per kid, viewed with Remmina. PCs never sleep; screen locks after 5 min |
 | Minecraft | Java via Prism Launcher. Homelab Java server with Geyser and Floodgate, whitelist on |
-| Kid software | Catalog in `catalog/software.yml`: 8 categories, 27 folders, 55 apps, named by what they do. 46 Flatpaks (Flathub), 7 web tools, Gaia Sky (replaces Celestia, which is in no repo), Principia (pinned AppImage via `ansible/principia.yml`; replaces Algodoo, which has no Linux build and only a fragile Wine route). Work in milestone M8 (#43 to #46). Measured on ben Dec 3: all 46 Flatpaks add about 13.5 GB (9.7 to 23.2 GB in `/var/lib/flatpak`) |
+| Kid software | Catalog in `catalog/software.yml`; count it with `python3 catalog/list_menu.py`. On Dec 20: 9 categories, 31 folders, 77 menu entries, 48 Flatpaks in the image (Prism Launcher included), 6 web tools. Principia is a pinned AppImage (`ansible/principia.yml`; replaces Algodoo, which has no Linux build). Gaia Sky replaces Celestia, which is in no repo. Measured on ben Dec 3: 46 Flatpaks add about 13.5 GB |
 | Printing | Existing driverless network printer and scanner |
 
 ## Status
+
+Live in enforce mode for all three kids since Dec 18, 2026. What runs now: [`handover.md`](handover.md). What
+changed in each release: [`CHANGELOG.md`](../CHANGELOG.md). The first two days of the build:
 
 - **Dec 1:** Section 1 (baseline) complete. All three PCs boot the signed image; accounts,
   BIOS lockdown, Steam (Portal 2 verified), KRdp, no sleep, WOL, SSH lockdown verified.
@@ -205,7 +213,8 @@ earlier attempt. Konsole was launched from Ben's start menu on Nov 30 at 5:10 PM
 1. Install stock Bazzite from USB (temporarily re-enable USB boot).
 2. `admin/kidpc-rebase.sh`.
 3. Ansible playbooks.
-4. Restore the kid's home folder from the NAS.
+4. Restore the kid's home folder from your own copy. **There are no backups yet** (now issues 6 and 13): before
+   step 1, copy `/var/home/<kid>` off the disk if it can still be read.
 
 ## Lockdown (M4)
 

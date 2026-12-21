@@ -41,6 +41,9 @@ sections of [`docs/plan.md`](docs/plan.md).
 - Playbooks: a crash of the desktop helper fails the task. Every playbook works on a new PC in any order.
 
 ### Changed
+- Docs match the code: setup guide with services, secret files and playbook order; what a fork must change in the
+  image; no backups yet, said at the recovery steps; planned parts marked as planned; old issue numbers written as
+  `old#N`; the parents' sheet is no longer a draft. The LMMS guide on the PCs names issue #22.
 - `admin/kidlib.py` holds the helpers that the homelab tools share: env files, private files, ntfy, ssh.
 - Image: only an admin can use the setup actions that Bazzite allows for every user. `tailscaled` is masked.
 - Image: the login script leaves a Konsole menu entry that Ansible wrote, so a second playbook run changes nothing.
