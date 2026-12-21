@@ -113,7 +113,11 @@ Approve and Reject buttons. Approve adds FUN (1 coin = 1 minute); reject un-tick
 until clicked. Service: `kidpc-tidyquest.service` (user unit, installed by `bash admin/kidpc-schedule-timer.sh install`).
 Status: `python3 admin/kidpc-tidyquest.py status`. One pass: `python3 admin/kidpc-tidyquest.py poll`.
 Config: `local/secrets/tidyquest.env` (TQ_URL, TQ_HOST, TQ_USER, TQ_PASS; TidyQuest admin account `bridge`).
-The chores do not work now: TidyQuest moved, and the bridge needs its account there again (#49).
+`TQ_HOST` is only for a `TQ_URL` that is an address; with the public https name, leave it out.
+After TidyQuest starts with an empty database: create `bridge` again (role admin, not a participant), and delete
+`local/credits/tq-token`. Tick numbers start at 1 again, but `tq-state.json` and each PC's bank remember the old ones and
+skip them without a message. Clear `done` in `tq-state.json` with the service stopped, and use up the old numbers with a
+temporary chore (tick, reject) before the kids start.
 Set chore values in TidyQuest (task coins). Keep kid chores in assignment mode "first".
 
 Every change is pushed to the PCs at once; the `kidpc-credits.timer` pushes every 5 minutes so a PC

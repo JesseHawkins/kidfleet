@@ -107,7 +107,7 @@ not their versions.
 | --- | --- | --- |
 | AdGuard Home (2 servers) | Kid DNS filter, per-client rules | Homelab stack, not this repo |
 | ntfy | Alerts and parent commands | NAS, not this repo |
-| TidyQuest | Chores that earn FUN | NAS, not this repo |
+| TidyQuest | Chores that earn FUN | homelab, not this repo |
 | UniFi gateway | DHCP, routing, DNS rule for the kid PCs | Vendor firmware |
 | Open-Meteo (internet) | Weather on the wall display, no account | Public API |
 
