@@ -1,6 +1,21 @@
+# Offers updates 7 days after a release, so a bad release has time to be found.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "daily"
+    cooldown:
+      default-days: 7
+  - package-ecosystem: "pip" # wall display calendar
+    directory: "/admin/wall"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+  - package-ecosystem: "docker-compose" # wall display web server
+    directory: "/admin/wall"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7

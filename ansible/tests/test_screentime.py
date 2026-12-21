@@ -1,11 +1,8 @@
 """Offline test of files/hawkins-screentime.py. Run: python3 -I ansible/tests/test_screentime.py"""
 import importlib.util
 import json
-import os
 import pathlib
 import stat
-import subprocess
-import sys
 import tempfile
 from datetime import datetime
 

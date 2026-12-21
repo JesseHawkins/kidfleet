@@ -1,5 +1,6 @@
 # Checks on every pull request and push to main: tests, lint, generated files, secret scan.
-# The image build is separate (build.yml). Every action and tool is pinned (docs/dependencies.md).
+# The image build is separate (build.yml). Actions are pinned by commit, lint tools by version
+# (docs/dependencies.md). The test container follows Fedora 45 on purpose, as homelab does.
 name: checks
 on:
   pull_request:
@@ -23,6 +24,8 @@ jobs:
           dnf -y -q install git python3 ansible-core python3-pyyaml python3-pillow
           dejavu-sans-fonts google-noto-emoji-fonts shadow-utils util-linux
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Versions
         run: rpm -q python3 ansible-core python3-pyyaml python3-pillow
       # A normal user with uid 1001: homelab's jesse is 1000, so a test that hard-codes 1000 fails here.
@@ -30,25 +33,40 @@ jobs:
         run: useradd -m -u 1001 tester && chown -R tester .
       - name: Ansible idempotence on a mock, engine, reports, guard, desktop (ansible/tests/run.sh)
         run: su tester -c "bash ansible/tests/run.sh"
+      - name: Wall display test with the pinned calendar libraries
+        run: >-
+          su tester -c "python3 -m venv --system-site-packages /tmp/wall
+          && /tmp/wall/bin/pip install --quiet --require-hashes -r admin/wall/requirements.txt
+          && KIDFLEET_SITE=site.example.yml /tmp/wall/bin/python ansible/tests/test_wall.py > /tmp/wall.log
+          && cat /tmp/wall.log
+          && ! grep -q skipped /tmp/wall.log"
       - name: Kid menu matches the catalog
         run: su tester -c "python3 catalog/gen_menu.py --check"
       - name: README diagram matches its script
         run: su tester -c "python3 docs/images/how-it-works.py --check"
       - name: Python compiles
-        run: su tester -c "python3 -m compileall -q admin ansible catalog files docs"
+        run: |
+          su tester -c "python3 -m compileall -q admin ansible catalog files docs"
+          # compileall skips files without .py
+          su tester -c "git grep -lE '^#!.*python' -- ':!*.py' | xargs python3 -c 'import sys; [compile(open(f).read(), f, \"exec\") for f in sys.argv[1:]]'"
 
   lint:
     name: Lint (shellcheck, yamllint, Ansible syntax)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.15.3"
       - name: Install pinned tools
-        run: python -m pip install --quiet yamllint==1.38.0 ansible-core==2.22.0
+        run: python -m pip install --quiet yamllint==1.38.0 ansible-core==2.22.0 ruff==0.17.8
       - name: shellcheck
-        run: docker run --rm -v "$PWD:/mnt:ro" docker.io/koalaman/shellcheck:v0.12.0 -S warning $(git ls-files '*.sh')
+        # By the first line, not by the name: some scripts on the PCs have no suffix.
+        run: docker run --rm -v "$PWD:/mnt:ro" docker.io/koalaman/shellcheck:v0.12.0 -S warning $(git grep -lE '^#!.*\b(ba)?sh\b')
+      - name: ruff (Python errors and unused code)
+        run: ruff check --select E9,F .
       - name: yamllint
         run: yamllint --strict .
       - name: Ansible syntax, every playbook
@@ -61,6 +79,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: gitleaks
-        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner
+        # gitleaks also says "no leaks found" when it could read no commits: that must fail.
+        run: |
+          set -o pipefail
+          docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner 2>&1 | tee /tmp/gitleaks.log
+          grep -qE '[1-9][0-9]* commits scanned' /tmp/gitleaks.log

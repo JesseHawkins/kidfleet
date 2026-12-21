@@ -24,7 +24,6 @@ import shutil
 import stat
 import subprocess
 import sys
-import time
 
 VAR = os.environ.get("HAWKINS_EVIDENCE_VAR", "/var/lib/hawkins-evidence")
 CREDITS_CONF = os.environ.get("HAWKINS_CREDITS_CONF", "/etc/hawkins/credits.json")

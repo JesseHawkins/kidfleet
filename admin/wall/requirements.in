@@ -1,0 +1,3 @@
+# Wall display calendar. After a change: pip-compile --generate-hashes --strip-extras admin/wall/requirements.in
+icalendar==7.3.3
+recurring-ical-events==3.10.3
