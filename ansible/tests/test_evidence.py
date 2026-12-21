@@ -7,6 +7,7 @@ import os
 import pathlib
 import pwd
 import tempfile
+import types
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 tmp = tempfile.mkdtemp()
@@ -57,6 +58,25 @@ assert len(shots) == 1
 # 7 days kept
 ev.main([me, "later"], dt.datetime(2026, 12, 24, 9, 0), ok=lambda u: True, cap=cap)
 assert not os.path.exists(day) and os.path.exists(os.path.join(tmp, "ev", "2026-12-17")), os.listdir(os.path.join(tmp, "ev"))
+
+# capture: only a plain file that the user owns is taken. A link in its place is refused.
+def spectacle(link):
+    def run(argv, **k):
+        out = argv[argv.index("--output") + 1]
+        os.symlink(secret, out) if link else open(out, "wb").write(b"png")
+        return types.SimpleNamespace(returncode=0, stderr="")
+    return run
+
+
+secret, real_run = os.path.join(tmp, "secret"), ev.subprocess.run
+open(secret, "w").write("root only")
+ev.RUN_DIR = tmp + "/run-%d"
+os.mkdir(ev.RUN_DIR % os.getuid())
+ev.subprocess.run = spectacle(link=False)
+assert ev.capture(me, os.getuid(), os.path.join(tmp, "ok.png")) is None and open(os.path.join(tmp, "ok.png"), "rb").read() == b"png"
+ev.subprocess.run = spectacle(link=True)
+assert ev.capture(me, os.getuid(), os.path.join(tmp, "bad.png")) and not os.path.exists(os.path.join(tmp, "bad.png"))
+ev.subprocess.run = real_run
 
 # guard hook: picture taken for the named user, line added; skipped capture adds nothing
 os.environ["HAWKINS_GUARD_CONF"] = os.path.join(tmp, "g.json")

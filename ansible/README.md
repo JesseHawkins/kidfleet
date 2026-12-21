@@ -4,7 +4,8 @@ The image holds the OS and system packages. Ansible holds what differs per PC
 or per kid. Never put secrets here: the repo is public.
 
 Requires: `sudo dnf install ansible-core` on homelab (2.22.0 tested).
-Run from this folder (it picks up `ansible.cfg`); it asks for jesse's sudo password once.
+Run from this folder (it picks up `ansible.cfg`); sudo on the PCs has no password
+during the build. On a new PC, run `ansible-playbook build-sudo.yml -K -l <pc>` first: `-K` asks for the password.
 
 | Playbook | What it does |
 | --- | --- |

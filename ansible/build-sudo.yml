@@ -1,6 +1,6 @@
 ---
 # Temporary passwordless sudo for the admin account while the PCs are being built (#11).
-# Add:     ansible-playbook build-sudo.yml -l kidpc-ben            (asks the sudo password once)
+# Add:     ansible-playbook build-sudo.yml -K -l kidpc-ben         (-K asks the sudo password once)
 # Remove:  ansible-playbook build-sudo.yml -l kidpc-ben -e state=absent
 # Check:   add --check. Always remove it when the build phase ends.
 - name: Build-phase sudo for the admin account

@@ -6,6 +6,7 @@ Covers the QA scenarios in docs/credits-design.md section 7 that do not need a P
 9 holiday for all, 12 ledger survives a restart, penalties off by default, fail closed.
 """
 import datetime as dt
+import glob
 import importlib.util
 import json
 import os
@@ -457,4 +458,90 @@ with tempfile.TemporaryDirectory() as d:
         for u in led:
             check(led[u]["fun_spent"] + led[u]["over"] > 25 and led[u]["aw_down"] > 25, "%s fails closed: %r" % (u, led[u]))
     check(status == 1, "main reports the user it could not run")
+
+# --- checks that must stay: who is at the screen, which watcher, whose process, whose ask ---
+hc3 = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(hc3)
+host = hc3.socket.gethostname()
+own = {"aw-watcher-window_" + host: [event()], "aw-watcher-afk_" + host: []}
+seen_urls = []
+
+
+def fake_json(buckets):
+    def get(url):
+        seen_urls.append(url)
+        return next((v for k, v in buckets.items() if "/%s/" % k in url), None) if "/events" in url else buckets
+    return get
+
+
+hc3.aw_json = fake_json(dict({"aw-watcher-window_a": [event(data={"app": "x", "title": "x"})]}, **own))
+t0 = dt.datetime.fromisoformat(event()["timestamp"]).timestamp()
+wins, afk, ok = hc3.aw_events(1, t0, t0 + 5)
+check(ok and [w[2]["app"] for w in wins] == [FF], "only the watcher's own bucket counts: %r" % wins)
+hc3.aw_json = fake_json({"aw-watcher-window_a": []})
+check(hc3.aw_events(1, t0, t0 + 5)[2] is False, "without the own window bucket the watcher is down")
+
+real_run = subprocess.run
+hc3.subprocess.run = lambda argv, **k: type("R", (), {"stdout": 'LISTEN 0 5 *:1 *:* users:(("x",pid=%d,fd=3))' % os.getpid()})()
+check(hc3.aw_genuine(1, os.path.realpath("/proc/self/exe")) and not hc3.aw_genuine(1, "/usr/bin/true"), "program on the port")
+hc3.subprocess.run = real_run
+masks = [{"mask": ".*test_credits.*", "name": "Self"}]
+check(hc3.game_ids(os.getuid(), masks) == ["self"] and hc3.game_ids(os.getuid() + 1, masks) == [], "own processes only")
+
+with tempfile.TemporaryDirectory() as d:
+    hc3.VAR = d
+    ask = pathlib.Path(d, "asks", "ben.1")
+    ask.parent.mkdir()
+    ask.write_text("please")
+    check([x for _, x in hc3.ask_files("ben", os.getuid())] == ["please"], "own ask")
+    check(hc3.ask_files("ben", os.getuid() + 1) == [] and not ask.exists(), "an ask of another user is deleted unread")
+
+# --- a damaged state file, a wrong clock, a bad sale, an empty timekpra answer ---
+with tempfile.TemporaryDirectory() as d:
+    hc3.VAR, hc3.CONF, hc3.TK_LOG = d, os.path.join(d, "conf.json"), os.path.join(d, "none.log")
+    hc3.pwd.getpwnam = lambda u: type("P", (), {"pw_uid": 1000, "pw_dir": "/nonexistent"})()
+    hc3.sessions, hc3.process_running = lambda u: (True, True), lambda *a: False
+    hc3.game_ids = lambda *a: ["steam:570"]
+    hc3.aw_genuine, hc3.aw_events = lambda *a: True, lambda *a: ([], [], True)
+    hc3.notify, hc3.center = lambda *a, **k: None, lambda *a, **k: None
+    sets, tk = [], {"PLAYTIME_LEFT_DAY": 0, "TIME_LEFT_DAY": 0}
+    hc3.tk_info, hc3.tk_set = lambda u: dict(tk), lambda flag, u, s: sets.append(flag)
+    ledger, bankf = os.path.join(d, "state", "ben.json"), os.path.join(d, "state", "ben.bank.json")
+    inp = {"awards": [{"id": "a1", "user": "ben", "seconds": 600, "by": "", "note": "", "at": "2026-12-15T10:00:00+00:00"}]}
+    step = lambda n, day=TUE, i=inp: hc3.run_user(CONF, i, "ben", at(16, 20, day).astimezone() + dt.timedelta(seconds=30 * n))
+    pub = lambda: json.load(open(os.path.join(d, "public", "ben.json")))
+    for n in range(4):
+        step(n)
+    first = pub()
+    check(first["fun_spent"] == 90 and first["bank"] == 600, "start: %r" % first)
+    pathlib.Path(ledger).write_text('{"date": "20')
+    step(4)
+    check(90 <= pub()["fun_spent"] <= 120 and pub()["bank"] == 600, "a damaged ledger keeps the day: %r" % pub())
+    b = json.load(open(bankf))
+    pathlib.Path(bankf).write_text(json.dumps(dict(b, balance=200.0)))      # as if 400 s were spent
+    step(4)
+    pathlib.Path(bankf).write_text("")
+    step(5)
+    check(pub()["bank"] == 200, "a damaged bank keeps the balance and pays no award again: %r" % pub())
+    late = dict(inp, awards=inp["awards"] + [dict(inp["awards"][0], id="a2", at="2027-01-01T00:00:00+00:00")])
+    step(6, i=late)
+    check(pub()["bank"] == 800, "a newer award is still paid")
+    check(os.path.exists(ledger + ".bad") and "state_damaged" in open(glob.glob(os.path.join(d, "log", "*"))[0]).read(), "kept and logged")
+    spent = pub()["fun_spent"]
+    step(7, day=TUE - dt.timedelta(days=1))                  # the clock was a day behind for one run
+    step(8)
+    check(pub()["date"] == TUE.isoformat() and pub()["fun_spent"] >= spent, "the day goes on after a wrong clock: %r" % pub())
+    # a step never reaches back over midnight
+    led = json.load(open(ledger))
+    led.update(date="2026-12-16", last=dt.datetime(2026, 12, 15, 23, 59, 30).timestamp(), fun_spent=0.0)
+    pathlib.Path(ledger).write_text(json.dumps(led))
+    r = hc3.run_user(CONF, inp, "ben", dt.datetime(2026, 12, 16, 0, 0, 10).astimezone())
+    check(r["step"] == 10.0, "midnight: %r" % r["step"])
+    # timekpra without values: nothing is set, and the record says so
+    sets.clear()
+    tk.clear()
+    r = step(9)
+    check(sets == [] and "PLAYTIME_LEFT_DAY" in r["tk_err"], "%r %r" % (sets, r))
+    good = {"meter": "fun", "rate": 0.5, "match": {"title": "^Mine"}}
+    check(hc3.usable_sales([{"match": {"title": "*bad*"}}, good, {"match": {"app": 5}}]) == [good], "bad sales are skipped")
 print("credits tests: PASS")

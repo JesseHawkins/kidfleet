@@ -20,6 +20,13 @@ sections of [`docs/plan.md`](docs/plan.md).
   works from every worktree, and it stops the push when it cannot check. Run
   `python3 admin/kidfleet-setup.py apply` once to install the new hook.
 
+### Fixed
+- Credit engine: a damaged state file is kept as `.bad` and rebuilt from the day file. Before, it gave a new day
+  or paid old awards again. A clock that was wrong for a while no longer resets the day.
+- Credit engine: a sale with a bad pattern is skipped, and an empty Timekpr answer is an error, not "0 left".
+- Guard: an alert for a closed game waits until Timekpr has logged all its processes, so it names the game.
+- Playbooks: a crash of the desktop helper fails the task. Every playbook works on a new PC in any order.
+
 ### Removed
 - The playbook task and settings for the Timekpr client's warning levels. That client has not started for the
   kids since Dec 17; the credit engine sends the warnings.

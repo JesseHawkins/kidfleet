@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import types
 
 import yaml
 
@@ -86,4 +87,17 @@ for name in ("kid-quiet", "kid-desktop"):
         text = json.dumps(t)
         if re.search(r"cat |hawkins-kid-desktop (\{\{|wall)|readconfig6 --file (krunnerrc|\{\{)|\"wallpaper\"", text):
             assert "timeout" in t, "%s: %s" % (name, t["name"])
+
+# sessions(): what loginctl says about a user's screen.
+def screen(**kw):
+    p = dict({"Class": "user", "Type": "wayland", "Active": "yes", "LockedHint": "no"}, **kw)
+    hs.subprocess.run = lambda argv, **k: types.SimpleNamespace(
+        stdout="3 1000 ben seat0\n" if argv[1] == "list-sessions" else "".join("%s=%s\n" % i for i in p.items()))
+    return hs.sessions("ben")
+
+
+real_run = hs.subprocess.run
+assert screen() == (True, True) and screen(LockedHint="yes") == (True, False) and screen(Active="no") == (True, False)
+assert screen(Type="tty") == (False, False) and screen(Class="manager") == (False, False) and hs.sessions("ada") == (False, False)
+hs.subprocess.run = real_run
 print("safe files: PASS")

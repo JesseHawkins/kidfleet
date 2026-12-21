@@ -178,4 +178,33 @@ with tempfile.TemporaryDirectory() as d:
     g.main()
     g.send = real_send
     assert calls == ["bad"] and len(json.loads(state.read_text())["outbox"]) == 3, calls
+
+# A kill whose lines are split over two runs: the first run waits, the second one names the game.
+raw = "\n".join(log).encode() + b"\n"
+cut = raw.index(b"2026-12-14 11:23:10.902485")
+head = raw.index(b"2026-12-14 11:23:10.901961")
+early = "2026-12-14 11:21:00"
+assert g.settled(raw, early) == len(raw) and g.settled(raw + b"2026-12-14 18:0", early) == len(raw), "complete lines only"
+assert g.settled(raw[:cut], early) == head, "waits for the other processes of the kill"
+assert g.settled(raw[:cut], "2026-12-14 11:23:11") == cut, "but not for ever"
+with tempfile.TemporaryDirectory() as d:
+    now_text = time.strftime("%Y-%m-%d %H:%M:%S")
+    lines = ["%s.1: killing 2 PT processes for uid \"%d\"\n" % (now_text, os.getuid()),
+             "%s.2: sending terminate signal to process 11\n" % now_text, "%s.3: sending terminate signal to process 12\n" % now_text]
+    g.TIMEKPR_LOG = os.path.join(d, "timekpr.log")
+    open(g.TIMEKPR_LOG, "w").write("old line\n")
+    g.steam_starts = lambda jr: {12: (time.time() - 5, "570")}
+    state, alerts = {}, []
+    g.check_games({}, state, alerts)
+    open(g.TIMEKPR_LOG, "a").write(lines[0] + lines[1])
+    g.check_games({}, state, alerts)
+    assert alerts == [], alerts
+    open(g.TIMEKPR_LOG, "a").write(lines[2])
+    g.check_games({}, state, alerts)
+    assert len(alerts) == 1 and "570" in alerts[0]["title"], alerts
+    os.rename(g.TIMEKPR_LOG, g.TIMEKPR_LOG + ".1")            # the log rotates: the new file is read from its start
+    open(g.TIMEKPR_LOG, "w").write("".join(lines))
+    state["games"] = {}
+    g.check_games({}, state, alerts)
+    assert len(alerts) == 2, alerts
 print("guard: PASS")

@@ -17,11 +17,13 @@
 
 - name: Desktop of {{ q_user }} - no pins and no Favorites for the dropped apps, lock screen wallpaper
   ansible.builtin.shell: |
-    set -e
+    set -eo pipefail
     uid=$(id -u {{ q_user }})
     runuser -u {{ q_user }} -- env HOME=/var/home/{{ q_user }} XDG_RUNTIME_DIR=/run/user/$uid \
       DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus \
       /usr/local/libexec/hawkins/hawkins-kid-desktop {{ item }} | tail -1
+  args:
+    executable: /bin/bash
   loop:
     - "unpin {{ kid_desktop_drop | join(' ') }}"
     - "unfavorite {{ kid_desktop_drop | join(' ') }}"

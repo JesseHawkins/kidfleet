@@ -31,7 +31,7 @@ import urllib.error
 import urllib.request
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), "/usr/local/libexec/hawkins"]
-from hawkins_safe import read_file  # noqa: E402
+from hawkins_safe import read_env, read_file, sessions  # noqa: E402
 
 CONF = os.environ.get("HAWKINS_GUARD_CONF", "/etc/hawkins/guard.json")
 EVIDENCE_BIN = os.environ.get("HAWKINS_EVIDENCE_BIN", "/usr/local/libexec/hawkins-evidence")
@@ -41,6 +41,7 @@ TIMEKPR_LOG = os.environ.get("HAWKINS_GUARD_TIMEKPR_LOG", "/var/log/timekpr.log"
 QUIET_VPN = {"", "unauthenticated", "unavailable", "uninitialized", "disabled"}
 LAUNCH_WINDOW = 180      # seconds: a game closed this soon after it started was a launch attempt
 GAME_REPEAT = 1800       # seconds: one alert per kid and game in this time
+KILL_WAIT = 120           # seconds to wait for the rest of a kill's log lines
 OUTBOX_MAX_AGE = 86400
 CREDITS_PUBLIC = os.environ.get("HAWKINS_GUARD_CREDITS", "/var/lib/hawkins-credits/public")
 ENGINE_STALE = 180       # seconds without an engine update before it counts as stopped
@@ -104,6 +105,27 @@ def parse_kills(lines):
     return out
 
 
+def settled(data, since_text):
+    """How many bytes of new log text to use now. The rest waits for the next run.
+
+    Waits: a line without its end, and a kill whose "sending terminate signal" lines are not all there yet.
+    Without them the alert cannot name the game. A kill from before since_text is used as it is.
+    """
+    end = data.rfind(b"\n") + 1
+    pos, open_kill = 0, None                    # open_kill: (start of its line, lines still to come, its time)
+    for raw in data[:end].splitlines(keepends=True):
+        line = raw.decode("utf-8", "replace")
+        m = re.match(r"(\S+ \S+)\.\d+: killing (\d+) PT processes", line)
+        if m:
+            open_kill = (pos, int(m.group(2)), m.group(1))
+        elif open_kill and ": sending terminate signal to process" in line:
+            open_kill = (open_kill[0], open_kill[1] - 1, open_kill[2])
+        pos += len(raw)
+    if open_kill and open_kill[1] > 0 and open_kill[2] > since_text:
+        return open_kill[0]
+    return end
+
+
 def steam_starts(journal_lines):
     """{pid: (start_epoch, appid)} from `journalctl -o short-unix` lines of Steam."""
     out = {}
@@ -162,15 +184,6 @@ def save_json(path, data):
     os.replace(tmp, path)
 
 
-def read_env(path):
-    env = {}
-    for line in open(path):
-        if "=" in line and not line.lstrip().startswith("#"):
-            k, v = line.strip().split("=", 1)
-            env[k] = v.strip().strip('"')
-    return env
-
-
 def header(text):
     """Text for an HTTP header: one line, UTF-8 bytes as ntfy expects. A game's name can hold anything."""
     return "".join(c if c.isprintable() else " " for c in text).encode("utf-8", "replace").decode("latin-1")
@@ -187,18 +200,7 @@ def send(env, msg):
 
 def session_active(user):
     """True when user has an active, unlocked graphical session."""
-    out = subprocess.run(["loginctl", "list-sessions", "--no-legend"], capture_output=True, text=True, timeout=10).stdout
-    for line in out.splitlines():
-        f = line.split()
-        if len(f) < 3 or f[2] != user:
-            continue
-        p = dict(x.split("=", 1) for x in subprocess.run(
-            ["loginctl", "show-session", f[0], "-p", "Class", "-p", "Active", "-p", "LockedHint", "-p", "Type"],
-            capture_output=True, text=True, timeout=10).stdout.splitlines() if "=" in x)
-        if p.get("Class") == "user" and p.get("Type") in ("wayland", "x11") and p.get("Active") == "yes" \
-                and p.get("LockedHint") != "yes":
-            return True
-    return False
+    return sessions(user)[1]
 
 
 def restart_watcher(user):
@@ -317,11 +319,12 @@ def check_games(conf, state, alerts):
             state["timekpr"] = {"inode": st.st_ino, "offset": st.st_size}
             return
         pos = {"inode": st.st_ino, "offset": 0}  # log rotated: read the new file from the start
-    with open(TIMEKPR_LOG, encoding="utf-8", errors="replace") as f:
+    with open(TIMEKPR_LOG, "rb") as f:
         f.seek(pos.get("offset", 0))
-        lines = f.read().splitlines()
-        state["timekpr"] = {"inode": st.st_ino, "offset": f.tell()}
-    kills = parse_kills(lines)
+        data = f.read()
+    data = data[:settled(data, time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - KILL_WAIT)))]
+    state["timekpr"] = {"inode": st.st_ino, "offset": pos.get("offset", 0) + len(data)}
+    kills = parse_kills(data.decode("utf-8", "replace").splitlines())
     if not kills:
         return
     try:
