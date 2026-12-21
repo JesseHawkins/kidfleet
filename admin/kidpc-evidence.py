@@ -2,13 +2,12 @@
 """Copy the rule-broken screenshots (#113) from the PCs to homelab, to look at them.
 
 The PCs keep them 7 days in /var/lib/hawkins-evidence (root only). This copies them to
-local/evidence/<pc>/<date>/ (gitignored, mode 0700/0600). Nothing is deleted on the PC.
+local/evidence/<kid>/<date>/ (gitignored, mode 0700/0600). Nothing is deleted on the PC.
 
 Usage: kidpc-evidence.py [KID|all]     then open local/evidence/
 """
 import os
 import pathlib
-import subprocess
 import sys
 import tarfile
 import io
@@ -16,16 +15,16 @@ import io
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "local/evidence"
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import kidlib  # noqa: E402
 import site_config as sc  # noqa: E402
 PCS = sc.PCS
 
 
 def fetch(kid):
-    r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", sc.ssh(PCS[kid]),
-                        "sudo -n sh -c 'test -d /var/lib/hawkins-evidence && tar -C /var/lib/hawkins-evidence "
-                        "--exclude=state.json -cf - . || true'"], capture_output=True, timeout=120)
+    r = kidlib.ssh_run(PCS[kid], "sudo -n sh -c 'test -d /var/lib/hawkins-evidence && tar -C /var/lib/hawkins-evidence "
+                       "--exclude=state.json -cf - . || true'", timeout=120, text=False)
     if r.returncode != 0:
-        print("%s: not reachable" % PCS[kid])
+        print("%s: %s" % (PCS[kid], kidlib.ssh_problem(r)))
         return
     n = 0
     dest = OUT / kid

@@ -65,7 +65,7 @@ Jesse must support forever. Say what is proven and what is not.
 | `files/system/` | Copied into the image at `/` | yes |
 | `files/scripts/` | Build-time scripts (`type: script` module) | yes |
 | `catalog/` | Kid software list and menu generator. Edit `software.yml`, run `python3 catalog/gen_menu.py`, commit the generated `files/system/` output | yes (writes `files/system/`) |
-| `admin/` | Scripts run from homelab (`kidpc-sync.sh`, `kidpc-rebase.sh`, `kidpc-wake.sh`, `kidpc-usage.sh`, `kidpc-web-report.py`, `make-schedule-sheet.py`, `make-lmms-projects.py`, `webgames-blocklist.txt`); `admin/drafts/` parked work. Guide: `docs/tooling-guide.md` | no |
+| `admin/` | Scripts run from homelab (`kidpc-sync.sh`, `kidpc-rebase.sh`, `kidpc-wake.sh`, `kidpc-usage.sh`, `kidpc-web-report.py`, `make-schedule-sheet.py`, `make-lmms-projects.py`, `webgames-blocklist.txt`). `kidlib.py` holds the shared helpers. Guide: `docs/tooling-guide.md` | no |
 | `ansible/` | Per-PC config. Run from `ansible/` (uses `ansible.cfg`, prompts for sudo password) | no |
 | `docs/` | Plan and notes | no |
 

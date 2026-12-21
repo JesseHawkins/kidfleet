@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare the kid PCs side by side: what runs, what is configured, what a test left behind.
 
-Usage: python3 admin/kidpc-state.py [pc ...]      (default: every kid in local/site.yml)
+Usage: python3 admin/kidpc-state.py [kid ...]     (default: every kid in local/site.yml)
 Rows where the PCs differ are marked with '!'. Per-kid values have the kid's name replaced by KID.
 Read only: runs status commands over ssh (sudo -n), changes nothing.
 """
@@ -65,6 +65,9 @@ def probe(pc):
 
 def main(argv):
     pcs = argv or list(sc.KIDS)
+    unknown = [k for k in pcs if k not in sc.PCS]
+    if unknown:
+        raise SystemExit("unknown kid %s (use: %s)" % (", ".join(unknown), ", ".join(sc.KIDS)))
     with concurrent.futures.ThreadPoolExecutor() as ex:
         res = dict(zip(pcs, ex.map(probe, pcs)))
     keys = []

@@ -16,7 +16,6 @@ set -uo pipefail
 ### ================= EDIT THESE =================
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ADMIN_USER="$(python3 -I "$HERE/site_config.py" admin)"     # from local/site.yml
-SUDO_PW=""                       # leave empty to be prompted once
 IMAGE="${IMAGE:-ghcr.io/jessehawkins/kidfleet:latest}"
 read -ra ALL_PCS <<<"$(python3 -I "$HERE/site_config.py" pcs)"   # from local/site.yml
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-600}"   # seconds to wait for a PC to come back
@@ -33,6 +32,7 @@ SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15
 PCS=("$@")
 [ ${#PCS[@]} -eq 0 ] && PCS=("${ALL_PCS[@]}")
 
+SUDO_PW="${SUDO_PW:-}"            # from the environment, else asked once; never write it in this file
 if [ -z "$SUDO_PW" ]; then
   read -rsp "sudo password for $ADMIN_USER: " SUDO_PW
   echo
@@ -103,8 +103,19 @@ do_upgrade() {
   return 1
 }
 
+# Fill bref, bsum, bver, ssum and sver of process_host. An unreadable status is a FAIL, never "up to date".
+read_state() {
+  local st
+  st="$(state "$1")"
+  IFS='|' read -r bref bsum bver ssum sver <<<"$st"
+  if [ -z "$bsum" ]; then
+    result "$1" FAIL "could not read rpm-ostree status"
+    return 1
+  fi
+}
+
 process_host() {
-  local h=$1 st bref bsum bver ssum sver
+  local h=$1 bref bsum bver ssum sver
   if ! r "$h" true 2>/dev/null; then
     result "$h" FAIL "SSH unreachable (name/IP, power, or key)"
     return
@@ -114,11 +125,7 @@ process_host() {
     return
   fi
 
-  if ! st="$(state "$h")" || [ -z "$st" ]; then
-    result "$h" FAIL "could not read rpm-ostree status"
-    return
-  fi
-  IFS='|' read -r bref bsum bver ssum sver <<<"$st"
+  read_state "$h" || return
   if [ "$bref" != "$SIGNED" ]; then
     result "$h" FAIL "not on the signed custom image ($bref). Run kidpc-rebase.sh first"
     return
@@ -128,7 +135,7 @@ process_host() {
   log "$h" "Checking for a newer image"
   do_upgrade "$h" || { result "$h" FAIL "rpm-ostree upgrade failed"; return; }
 
-  IFS='|' read -r bref bsum bver ssum sver <<<"$(state "$h")"
+  read_state "$h" || return
   if [ -z "$ssum" ] || [ "$ssum" = "$bsum" ]; then
     result "$h" PASS "up to date, ${bver:-?} ($(short "$bsum")), no reboot needed"
     return
@@ -138,7 +145,7 @@ process_host() {
   local want="$ssum"
   reboot_and_wait "$h" || { result "$h" FAIL "did not come back within ${BOOT_TIMEOUT}s"; return; }
 
-  IFS='|' read -r bref bsum bver ssum sver <<<"$(state "$h")"
+  read_state "$h" || return
   if [ "$bsum" = "$want" ] && [ "$bref" = "$SIGNED" ]; then
     result "$h" PASS "updated and rebooted, now ${bver:-?} ($(short "$bsum"))"
   else

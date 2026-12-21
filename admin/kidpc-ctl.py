@@ -45,7 +45,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 ENV = pathlib.Path(os.environ.get("KIDPC_CTL_ENV", ROOT / "local/secrets/ntfy-kidpcs-ctl.env"))
 STATE = pathlib.Path(os.environ.get("KIDPC_CTL_STATE", ROOT / "local/credits/ctl-state.json"))
 MAX_AGE = 600
+MIN_WAIT = 5              # seconds before the first new try when the ntfy stream ends
 DAY_KINDS = ("sick", "free", "offday", "school", "clear")
+
+sys.path.insert(0, str(ROOT / "admin"))
+import kidlib  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("kidpc_credits", ROOT / "admin" / "kidpc-credits.py")
 kc = importlib.util.module_from_spec(_spec)
@@ -111,7 +115,7 @@ def phone_status():
     lines = []
     for kid, host in kc.PCS.items():
         try:
-            p = json.loads(kc.ssh(host, "cat /var/lib/hawkins-credits/public/%s.json" % kid).stdout)
+            p = json.loads(kidlib.ssh_run(host, "cat /var/lib/hawkins-credits/public/%s.json" % kid).stdout)
         except Exception:  # noqa: BLE001 (PC off, ssh error: say so, keep going)
             lines.append("%s: no data (PC off?)" % kid)
             continue
@@ -148,10 +152,7 @@ def apply_proposal(n, today=None):
         if err.code not in (0, None):
             return "Not done: %s" % err.code
     prop.setdefault("applied", []).append(n)
-    tmp = PROPOSALS.with_suffix(".tmp")
-    tmp.write_text(json.dumps(prop, indent=1) + "\n")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, PROPOSALS)
+    kidlib.write_private(PROPOSALS, json.dumps(prop, indent=1) + "\n")
     return "Done: %s" % item["text"]
 
 
@@ -184,34 +185,25 @@ def execute(text, today=None):
     out = io.StringIO()
     try:
         with contextlib.redirect_stdout(out):
-            kc.main(argv)
+            kc.main([argv[0], "--"] + argv[1:])      # "--": a note may start with a dash
     except SystemExit as err:
         if err.code not in (0, None):
             return "Not done: %s" % err.code
     lines = [l for l in out.getvalue().splitlines() if l.strip()]
-    done = [l for l in lines if not l.startswith("kidpc-")]
-    late = [l.split(":")[0] for l in lines if "not reachable" in l]
+    pcs = {l.split(":")[0]: l for l in lines if l.split(":")[0] in kc.PCS.values()}
+    done = [l for l in lines if l not in pcs.values()]
+    late = [pc for pc, l in pcs.items() if "not reachable" in l]
     reply = "Done: " + "; ".join(done)
     if late:
         reply += "\n%s off or not reachable: it gets this within 5 min of coming on." % ", ".join(late)
+    for line in pcs.values():
+        if "FAILED" in line:
+            reply += "\nSaved, but not sent to " + line
     return reply
 
 
-def load_env():
-    env = {}
-    for line in ENV.read_text().splitlines():
-        if "=" in line and not line.lstrip().startswith("#"):
-            k, v = line.split("=", 1)
-            env[k.strip()] = v.strip()
-    return env
-
-
 def post(env, title, body, prio=2):
-    req = urllib.request.Request("%s/%s" % (env["NTFY_URL"].rstrip("/"), env["NTFY_TOPIC"]), data=body.encode(),
-                                 headers={"Authorization": "Bearer " + env["NTFY_CTL_TOKEN"], "Title": title,
-                                          "Priority": str(prio), "Tags": "joystick"})
-    with urllib.request.urlopen(req, timeout=15) as r:
-        r.read()
+    kidlib.ntfy_send(env, env["NTFY_CTL_TOKEN"], title, body, prio=prio, tags="joystick")
 
 
 def load_state():
@@ -222,10 +214,7 @@ def load_state():
 
 
 def save_state(s):
-    STATE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    tmp = STATE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(s))
-    os.replace(tmp, STATE)
+    kidlib.write_private(STATE, json.dumps(s))
 
 
 def handle(env, msg, state, now=None):
@@ -246,23 +235,26 @@ def handle(env, msg, state, now=None):
 
 
 def listen():
-    env = load_env()
-    backoff = 5
+    env = kidlib.read_env(ENV)
+    backoff = MIN_WAIT
     while True:
         state = load_state()
         since = state.get("last_id") or "10m"
         url = "%s/%s/json?since=%s" % (env["NTFY_URL"].rstrip("/"), env["NTFY_CTL_TOPIC"], since)
         req = urllib.request.Request(url, headers={"Authorization": "Bearer " + env["NTFY_CTL_TOKEN"]})
+        started, why = time.monotonic(), "closed by the server"
         try:
             with urllib.request.urlopen(req, timeout=90) as r:       # ntfy sends a keepalive every 45 s
-                backoff = 5
                 for line in r:
                     if line.strip():
                         handle(env, json.loads(line), state)
         except (urllib.error.URLError, OSError, ValueError) as err:
-            print("stream: %s; retry in %d s" % (str(err)[:120], backoff), file=sys.stderr, flush=True)
-            time.sleep(backoff)
-            backoff = min(backoff * 2, 300)
+            why = str(err)[:120]
+        if time.monotonic() - started > 60:                          # it worked for a while: start with a short wait
+            backoff = MIN_WAIT
+        print("stream: %s; retry in %d s" % (why, backoff), file=sys.stderr, flush=True)
+        time.sleep(backoff)
+        backoff = min(backoff * 2, 300)
 
 
 def main(argv=None):

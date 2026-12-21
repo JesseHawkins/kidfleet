@@ -23,7 +23,6 @@ State: local/credits/tq-state.json.
 """
 import contextlib
 import datetime as dt
-import fcntl
 import importlib.util
 import io
 import json
@@ -32,7 +31,6 @@ import pathlib
 import sys
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -45,18 +43,12 @@ MAX_SINGLE = int(os.environ.get("KIDPC_TQ_MAX_SINGLE", "10"))   # single message
 WINDOW = 300
 DOWN_ALERT = 900         # TidyQuest or ntfy unreachable this long: one alert
 
+sys.path.insert(0, str(ROOT / "admin"))
+import kidlib  # noqa: E402
+
 _spec = importlib.util.spec_from_file_location("kidpc_credits", ROOT / "admin" / "kidpc-credits.py")
 kc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(kc)
-
-
-def read_env(path):
-    env = {}
-    for line in pathlib.Path(path).read_text().splitlines():
-        if "=" in line and not line.lstrip().startswith("#"):
-            k, v = line.split("=", 1)
-            env[k.strip()] = v.strip()
-    return env
 
 
 class TQ:
@@ -99,11 +91,7 @@ class TQ:
         if st != 200 or not d or "token" not in d:
             raise RuntimeError("TidyQuest login failed (%s)" % st)
         self.token = d["token"]
-        TOKEN.parent.mkdir(parents=True, exist_ok=True)
-        tmp = TOKEN.with_suffix(".tmp")
-        tmp.write_text(self.token)
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, TOKEN)
+        kidlib.write_private(TOKEN, self.token)
 
     def get(self, path):
         st, d = self.call("GET", path)
@@ -125,33 +113,15 @@ def load_state():
 
 
 def save_state(s):
-    STATE.parent.mkdir(parents=True, exist_ok=True)
     s["done"] = s["done"][-500:]
-    tmp = STATE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(s, indent=1) + "\n")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, STATE)
-
-
-@contextlib.contextmanager
-def locked():
-    STATE.parent.mkdir(parents=True, exist_ok=True)
-    with open(str(STATE) + ".lock", "w") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
-        yield
+    kidlib.write_private(STATE, json.dumps(s, indent=1) + "\n")
 
 
 # ---- ntfy ----
 
 def ntfy(env, seq, title, body, actions=None, prio=3, tags="broom"):
     """Publish (or replace, same seq) a message on kidpcs. Raises on failure."""
-    headers = {"Authorization": "Bearer " + env["NTFY_CTL_TOKEN"], "Title": title, "Priority": str(prio), "Tags": tags}
-    if actions:
-        headers["Actions"] = actions
-    url = "%s/%s/%s" % (env["NTFY_URL"].rstrip("/"), env["NTFY_TOPIC"], urllib.parse.quote(seq))
-    req = urllib.request.Request(url, data=body.encode(), method="POST", headers=headers)
-    with urllib.request.urlopen(req, timeout=15) as r:
-        r.read()
+    kidlib.ntfy_send(env, env["NTFY_CTL_TOKEN"], title, body, seq=seq, prio=prio, tags=tags, actions=actions or "")
 
 
 def button(env, label, text):
@@ -219,6 +189,7 @@ def announce(env, st, new, now):
                 continue                                      # not sent: not tracked, tried again next poll
             st["pending"][str(it["id"])] = it
             st["sent"][kid].append(now)
+            save_state(st)                                    # a later failure must not send this one again
         if rest:
             ids = " ".join(str(i["id"]) for i in rest)
             total = sum(minutes_of(i["coins"]) for i in rest)
@@ -265,7 +236,7 @@ def poll(tq, env, now=None):
     """One pass. Returns a list of strings describing what happened."""
     now = now or time.time()
     log = []
-    with locked():
+    with kidlib.locked(STATE):
         st = load_state()
         try:
             pend = tq.get("/api/completions/pending")["pending"]
@@ -302,6 +273,7 @@ def poll(tq, env, now=None):
                 continue
             it = st["pending"][str(cid)]
             settle(env, st, cid, it, cid in hist, hist.get(cid, {}))
+            save_state(st)
             log.append("%s %d %s (%s)" % ("approved" if cid in hist else "rejected", cid, it["task"], it["kid"]))
         new = []
         for p in pend:
@@ -318,8 +290,7 @@ def poll(tq, env, now=None):
 
 def act(tq, env, action, ids):
     """`tq approve|reject IDS` from the phone. Returns the reply text."""
-    with locked():
-        st = load_state()
+    with kidlib.locked(STATE):
         try:
             pend = {p["id"]: p for p in tq.get("/api/completions/pending")["pending"]}
         except (RuntimeError, OSError) as err:
@@ -341,7 +312,7 @@ def act(tq, env, action, ids):
 
 
 def make():
-    return TQ(read_env(TQ_ENV)), read_env(NTFY_ENV)
+    return TQ(kidlib.read_env(TQ_ENV)), kidlib.read_env(NTFY_ENV)
 
 
 def main(argv):

@@ -25,7 +25,7 @@ def load(name, file):
 
 
 tq = load("tq", "kidpc-tidyquest.py")
-tq.kc.push = lambda d=None, quiet=False: 0
+tq.kc.push = lambda quiet=False: 0
 tq.kc.apply_schedule_now = lambda: None
 
 # ---- mock TidyQuest ----
@@ -134,6 +134,19 @@ acts = hd["Actions"].split("; ")
 assert len(acts) == 2 and "Approve +5" in acts[0] and "body=tq approve %d" % c1 in acts[0] and "body=tq reject %d" % c1 in acts[1], acts
 assert hd["Authorization"] == "Bearer wr" and "kidpcs-ctl" in acts[0] and "Bearer btn" in acts[0]
 assert TQS["logins"] == 1, "one login, token kept"
+
+# 1b. A chore name with an emoji and a curly apostrophe goes out once and does not stop the others.
+c1b = tick("ada", "Wash Ada\u2019s cup \U0001f9fd", "Kitchen", 5)
+c1c = tick("ada", "Sweep", "Kitchen", 5)
+for _ in range(2):
+    tq.poll(client, env)
+titles = [n[1]["Title"].encode("latin-1").decode() for n in NT[1:]]
+assert titles == ["Ada did: Wash Ada\u2019s cup \U0001f9fd", "Ada did: Sweep"], titles
+for c in (c1b, c1c):
+    TQS["pending"].pop(c)
+    tq.poll(client, env)
+os.remove(os.environ["KIDPC_CREDITS_DATA"])                    # the next steps count from an empty ledger
+del NT[1:]
 
 # 2. A second poll does not repeat the message.
 tq.poll(client, env)
