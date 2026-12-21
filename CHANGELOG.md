@@ -38,6 +38,10 @@ sections of [`docs/plan.md`](docs/plan.md).
 
 ### Changed
 - `admin/kidlib.py` holds the helpers that the homelab tools share: env files, private files, ntfy, ssh.
+- Image: only an admin can use the setup actions that Bazzite allows for every user. `tailscaled` is masked.
+- Image: the login script leaves a Konsole menu entry that Ansible wrote, so a second playbook run changes nothing.
+- `gen_menu.py --check` also compares the catalog with the Flatpak list in the recipe.
+- The image build stops when Konsole's desktop file is not where the shortcut fix expects it.
 
 ### Changed
 - CI: the build checks the signature of the BlueBuild tool before it runs. Dependabot and fork PRs build the image
@@ -51,6 +55,7 @@ sections of [`docs/plan.md`](docs/plan.md).
 - `admin/drafts/`: `ansible/files/hawkins-kid-desktop.py` does that job.
 - The playbook task and settings for the Timekpr client's warning levels. That client has not started for the
   kids since Dec 17; the credit engine sends the warnings.
+- Image: the default settings file of the Timekpr client, and leftover files of the BlueBuild template.
 
 ## [2.0.0] - 2026-12-20
 

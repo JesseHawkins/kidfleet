@@ -41,7 +41,8 @@ Last read from the PCs and homelab: **Dec 19, 2026** (image `45.20261217`). Refr
 
 ## 3. Kid applications (Flatpak, system scope, from Flathub)
 
-Listed in `recipes/recipe.yml`, generated from [`catalog/software.yml`](../catalog/software.yml).
+Listed in `recipes/recipe.yml`: the Flatpaks of [`catalog/software.yml`](../catalog/software.yml), plus Prism
+Launcher. The list is kept by hand; `python3 catalog/gen_menu.py --check` compares the two.
 Firefox comes with Bazzite; the other 48 come from our recipe. Flathub delivers updates nightly
 through uupd. Versions as installed on Dec 19, 2026:
 
@@ -109,7 +110,7 @@ not their versions.
 | When | Check | How |
 | --- | --- | --- |
 | Monthly, first Saturday | Timekpr-nExT build in the johanh COPR | `curl -s 'https://copr.fedorainfracloud.org/api_3/package/?ownername=johanh&projectname=timekpr-next&packagename=timekpr-next&with_latest_build=True' \| python3 -c "import json,sys; print(json.load(sys.stdin)['builds']['latest']['source_package']['version'])"`. Bump in `recipes/recipe.yml`, test on Ben |
-| Monthly | awatcher release | `gh api repos/2e3s/awatcher/releases/latest -q .tag_name`. Bump `TAG` and `COMMIT`, run `admin/build-awatcher.sh`, update `awatcher_sha256` |
+| Monthly | awatcher release | `gh api repos/2e3s/awatcher/releases/latest -q .tag_name`. Bump `TAG` and `COMMIT`, run `admin/build-awatcher.sh`, update `awatcher_src` and `awatcher_sha256` in `group_vars/kidpcs.yml` |
 | Monthly | Principia release | `gh api repos/Bithack/principia/releases/latest -q .tag_name`. Update version and sha256 |
 | Daily (automatic) | GitHub Actions versions | Dependabot opens PRs (`.github/dependabot.yml`); keep the SHA pin and the version comment |
 | On each Fedora major (about April and October) | Base image, Python, ansible-core | Bazzite moves `stable` to the new Fedora; run `bash ansible/tests/run.sh` on homelab and watch the first nightly update on Ben |
