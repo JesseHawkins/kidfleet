@@ -10,6 +10,9 @@ sections of [`docs/plan.md`](docs/plan.md).
 
 ## [Unreleased]
 
+### Added
+- [`docs/controls.md`](docs/controls.md): each control, its evidence and its known gap. ([#52](https://github.com/JesseHawkins/kidfleet/issues/52))
+
 ### Security
 - Homelab tools check who they talk to: the AdGuard certificate is checked for `network.adguard_tls_name` in
   `local/site.yml`, and `admin/unifi-kid-dns.py` accepts only the certificate saved in `local/unifi.pem`.

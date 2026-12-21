@@ -110,6 +110,7 @@ python3 catalog/gen_menu.py --check
 | [`docs/dependencies.md`](docs/dependencies.md) | The dependencies, their versions, and the review calendar |
 | [`docs/parent-cheat-sheet.md`](docs/parent-cheat-sheet.md) | Phone commands for the parents |
 | [`SECURITY.md`](SECURITY.md) | Threat model (the kids are the adversary) |
+| [`docs/controls.md`](docs/controls.md) | Each control, its evidence and its known gap |
 | [`CHANGELOG.md`](CHANGELOG.md) | Every release |
 
 ## Status and roadmap
