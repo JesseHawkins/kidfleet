@@ -108,9 +108,14 @@ with tempfile.TemporaryDirectory() as d:
     apps.mkdir(parents=True)
     os.mkfifo(apps / "appmanifest_1.acf")
     (apps / "appmanifest_2.acf").write_text('"appid" "2"\n"name" "Game"\n')
+    (pathlib.Path(d) / "bin").mkdir()
+    journal = pathlib.Path(d) / "bin/journalctl"           # an empty journal, not the one of this computer
+    journal.write_text("#!/bin/sh\n")
+    journal.chmod(0o755)
     r = subprocess.run([sys.executable, "-", "ben", "2026-12-14", "2026-12-14"], capture_output=True, text=True, timeout=30,
                        input=snap.REMOTE.replace('"/var/home/"', repr(d + "/")),
-                       env=dict(os.environ, HAWKINS_LIB=str(REPO / "ansible/files")))
+                       env=dict(os.environ, HAWKINS_LIB=str(REPO / "ansible/files"),
+                                PATH="%s/bin:%s" % (d, os.environ["PATH"])))
     assert r.returncode == 0, r.stderr
     out = json.loads(r.stdout)
     assert [v[1] for v in out["firefox"]["visits"]] == ["https://example.com/"], "only the real file (profile d) counts"
