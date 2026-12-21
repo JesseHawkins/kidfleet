@@ -43,7 +43,15 @@ sections of [`docs/plan.md`](docs/plan.md).
 - `gen_menu.py --check` also compares the catalog with the Flatpak list in the recipe.
 - The image build stops when Konsole's desktop file is not where the shortcut fix expects it.
 
+### Changed
+- CI: the build checks the signature of the BlueBuild tool before it runs. Dependabot and fork PRs build the image
+  without the signing key. Only a change to the image starts a build on `main`.
+- CI: shell and Python scripts without a file suffix are checked, `ruff` finds unused code, the wall calendar test
+  runs, and a secret scan that read no commits fails.
+- Dependabot also covers the wall display. It offers a release after 7 days. The wall libraries are pinned by hash.
+
 ### Removed
+- `renovate.json`, a leftover of the BlueBuild template.
 - `admin/drafts/`: `ansible/files/hawkins-kid-desktop.py` does that job.
 - The playbook task and settings for the Timekpr client's warning levels. That client has not started for the
   kids since Dec 17; the credit engine sends the warnings.

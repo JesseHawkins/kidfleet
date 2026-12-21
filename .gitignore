@@ -3,7 +3,8 @@ cosign.private
 /Containerfile
 *.iso
 *.iso-CHECKSUM
+# This home's data. "local/" is the folder; "/local" also matches a link with that name.
 local/
-__pycache__/
 /local
+__pycache__/
 CLAUDE.local.md
