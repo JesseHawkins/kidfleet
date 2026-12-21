@@ -26,6 +26,10 @@ Secret files, mode 0600, `KEY=value` lines. The two paths for AdGuard and UniFi 
 | `local/secrets/ntfy-kidpcs-ctl.env` | `NTFY_URL`, `NTFY_TOPIC`, `NTFY_CTL_TOPIC`, `NTFY_CTL_TOKEN`, `NTFY_BUTTON_TOKEN` | phone commands, answer buttons |
 | `local/secrets/tidyquest.env` | `TQ_URL`, `TQ_HOST`, `TQ_USER`, `TQ_PASS` | chores |
 | `local/secrets/family-calendar.url` | one line: the private iCal link | wall display |
+| `local/unifi.pem` | the UniFi server's certificate (how: top of `admin/unifi-kid-dns.py`) | `admin/unifi-kid-dns.py` only |
+
+Set `network.adguard_tls_name` in `local/site.yml` to the name in each AdGuard server's certificate. Without it the tools
+do not check who answers, and they send the login anyway.
 
 Then, in this order:
 
