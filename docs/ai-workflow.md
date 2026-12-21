@@ -26,8 +26,8 @@ green build) and draws hard lines where they are not.
 
 - **Hard limits:** no secrets in the repo (it is public); never change data on the NAS; never
   reboot the homelab server; no force pushes, no rewriting `main`.
-- **`main` is production.** Branch protection: every change goes through a pull request with a
-  green build. A merge that touches the image ships to the PCs on their next nightly update.
+- **`main` is production.** Branch protection: every change goes through a pull request with
+  green checks; an image change also needs a green image build (by rule, not enforced by GitHub). A merge that touches the image ships to the PCs on their next nightly update.
 - **Escalate, don't decide:** purchases, accounts, credentials, physical work and any policy about
   the kids go to Jesse as questions.
 - **Ben's PC first.** Test on one PC, then roll out to the other two.
@@ -60,7 +60,7 @@ An issue closes through the pull request that fixes it, or with a comment that s
 These come from [`plan.md`](plan.md) and the issue history. Each one is a place where the easy
 answer was wrong and the process caught it.
 
-**A fix that passed every check but failed a real key press (#155, #177).** Konsole had to be
+**A fix that passed every check but failed a real key press (old#155, old#177).** Konsole had to be
 unreachable for the kids. The first fix unregistered the Ctrl+Alt+T shortcut, and KDE's shortcut
 registry confirmed it. After a reboot, a real key press injected into the kid's unlocked session
 opened Konsole anyway. Reading the kglobalacceld source showed why: KDE re-registers app shortcuts
@@ -68,7 +68,7 @@ at every login from the system desktop files. The fix moved into the image (stri
 from the system files), and the proof became "reboot, press the keys, count Konsole processes: 0"
 on all three PCs.
 
-**A safety check, kept instead of silenced (#133).** The bootloader updater failed at every boot.
+**A safety check, kept instead of silenced (old#133).** The bootloader updater failed at every boot.
 The upstream advice was to mask the service. The research found the cause: the HP firmware lacks
 the Microsoft UEFI CA 2023 certificate, the newest HP BIOS for the model does not mention it, and fwupd's db updates are
 paused on HP after test units bricked. The fix skips the service only while there is nothing to
@@ -84,7 +84,7 @@ homelab: one read times as house-local (the runner is on UTC), one assumed the u
 Both were reproduced locally (`TZ=UTC`, a uid-1001 container) before the fix, and CI now runs the
 tests in Fedora 45 as uid 1001 on purpose.
 
-**The tool that lies (#2).** `timekpra --userinfo` printed PLAYTIME settings as off while they
+**The tool that lies (old#2).** `timekpra --userinfo` printed PLAYTIME settings as off while they
 were on. Instead of trusting the output, the investigation traced it to the client printing
 `str(dbus.Boolean)`. The playbooks now read Timekpr's saved file.
 
@@ -92,7 +92,7 @@ were on. Instead of trusting the output, the investigation traced it to the clie
 screenshots) for tests. Nightly reboot checks look at the actual screen for pop-ups. That is how
 a KDE donation pop-up was found: the setting lived in `kded5rc`, not `kded6rc` as the name suggests.
 
-**Data before policy (#89).** Before any rule changed access, a week of usage history was
+**Data before policy (old#89).** Before any rule changed access, a week of usage history was
 collected. The fun-credit design ([`credits-design.md`](credits-design.md)) cites that data and the
 research literature (AAP, ABCD study) for each rule, and the family set the numbers.
 

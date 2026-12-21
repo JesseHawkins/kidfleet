@@ -4,6 +4,9 @@ This repo is public and drives three family PCs. Security here has two sides: th
 (supply chain, secrets, updates) and a less usual one: **the kids are the main adversary**.
 They are curious, patient and share tricks.
 
+The controls below raise the effort and tell the parents. They are not proof against a determined person who
+sits at the PC. The family rules and the talk after an alert are part of the design.
+
 ## Reporting
 
 Found a way around a limit, a leaked secret, or a weak spot in the image? Open a
@@ -14,24 +17,25 @@ or a GitHub issue if it is not sensitive.
 
 | Threat | Control | Where |
 | --- | --- | --- |
-| Kid installs an app or game | No user Flatpak remote; user Flatpak folder root-owned; polkit: only `wheel` installs | `recipes/recipe.yml`, `ansible/lockdown.yml` |
+| Kid installs an app or game | No user Flatpak remote; user Flatpak folder root-owned; polkit: only `wheel` installs for the system | `recipes/recipe.yml`, `ansible/lockdown.yml` |
 | Kid opens a terminal | Konsole hidden from the menu and search; no Ctrl+Alt+T in the image; kids are not in `wheel` | `files/scripts/konsole-no-shortcut.sh`, `ansible/tasks/kid-desktop.yml` |
 | Kid plays past the limit | Timekpr-nExT enforces (locks, closes games); the credit engine runs as root, kids cannot edit its state | `ansible/timekpr.yml`, `ansible/credits.yml` |
-| Web games or videos outside the window | DNS rules per kid IP in AdGuard; YouTube Restricted Mode; Shorts blocked | `admin/kidpc-webgames-dns.py` |
-| DNS bypass (DoH, VPN, proxy sites) | DoH off and locked by Firefox policy; VPN and proxy domains blocked; PCs use AdGuard only | `ansible/firefox-policy.yml`, `admin/webgames-blocklist.txt` |
+| Web games or videos outside the window | DNS rules per kid IP in AdGuard; YouTube Restricted Mode; Shorts blocked by Firefox policy | `admin/kidpc-webgames-dns.py`, `ansible/firefox-policy.yml` |
+| DNS bypass (DoH, VPN, proxy sites) | DoH off and locked by Firefox policy; VPN and proxy domains blocked; the gateway drops DNS from the kid PCs to other servers | `ansible/firefox-policy.yml`, `admin/webgames-blocklist.txt`, `admin/unifi-kid-dns.py` |
 | Kid changes the Firefox policy or adds extensions | Policy restored every minute; extension installs blocked; alert to parents | `ansible/guard.yml` |
 | ActivityWatch stopped to dodge counting | Guard restarts it and alerts; a running game counts even when idle | `ansible/files/hawkins-guard.py` |
 | Malicious or broken image | Images signed with cosign; PCs accept only the signed image; previous image kept for rollback | `cosign.pub`, `admin/kidpc-rebase.sh` |
-| Bootloader tampering | Secure Boot on (verified: `mokutil --sb-state`). BIOS policy (password, USB and network boot off) is set by hand, not verified from the OS | BIOS; see #133 for the certificate limit |
-| Supply chain in CI | Actions pinned by commit SHA; tools pinned by version; Dependabot for updates | `.github/workflows/` |
-| Secrets in a public repo | None in git; `local/` is gitignored; gitleaks scans the full history on every PR | `.gitignore`, `checks.yml` |
+| Bootloader tampering | Secure Boot on (verified: `mokutil --sb-state`). BIOS policy (password, USB and network boot off) is set by hand, not verified from the OS | BIOS; see old#133 for the certificate limit |
+| Supply chain in CI | Actions pinned by commit SHA; lint tools by version; the installer of the build tool is checked by signature; PR builds from forks and Dependabot do not push. The base image and the test container follow upstream on purpose | `.github/workflows/` |
+| Secrets in a public repo | None in git; `local/` is gitignored; gitleaks scans the file changes of the full history on every PR (not commit messages or binary files); a pre-push hook checks for private values | `.gitignore`, `checks.yml` |
 | Remote admin abuse | SSH key only, root login off, admin user only | `files/system/etc/ssh/` |
 
 ## Secrets handling
 
 - Secrets (ntfy tokens, kid passwords, API keys) live on homelab in `local/secrets/`, mode 0600,
   never in git. Playbooks read them at run time.
-- Tokens are scoped: the PCs hold a write-only ntfy token for the alert topic.
+- Tokens are scoped. Each PC holds two write-only ntfy tokens, readable by root only: one for the alert topic, one
+  for the parent command topic (the answer buttons under a kid's ask use it).
 - AI sessions working on this repo are bound by [`CLAUDE.md`](CLAUDE.md): never put secrets in the repo;
   use prompts or Ansible Vault.
 

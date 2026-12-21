@@ -1,6 +1,6 @@
 # Parent cheat sheet: fun credits
 
-DRAFT. For both parents. The kids' rules are in `docs/family-screen-plan.md`.
+For both parents. The kids' rules are in `docs/family-screen-plan.md`.
 
 ## On your phone (ntfy app)
 
@@ -66,11 +66,9 @@ The PC deletes them after 7 days. Never on a timer, never for game sites outside
 - School day: FUN 1 h (2 h with the bank), PC TIME 4 h. Other days: FUN 3 h (4 h), PC TIME 6 h.
 - All games spend FUN. Sales are picked by you; Claude suggests some each week.
 - Penalties are built but off. First we talk; only after we agree they start.
-- Nothing limits the kids until the family meeting agrees to the plan.
+- Live since Dec 18, 2026.
 
-## Switch on after the family meeting (Claude does it)
+## Turn the limits off
 
-1. `credits_mode: enforce` and `credits_kid_ui: true` in `ansible/group_vars/kidpcs.yml`.
-2. `ansible-playbook credits.yml`: limits, notices, desktop icon, asks.
-3. Check each PC with `python3 admin/kidpc-credits.py status`.
-To stop: set them back and run the playbook again.
+Ask Claude, or on homelab: set `credits_mode: observe` in `ansible/group_vars/kidpcs.yml`, then run
+`cd ansible && ansible-playbook credits.yml`. The meters still count; the FUN and PC TIME limits stop. The PC hours stay.

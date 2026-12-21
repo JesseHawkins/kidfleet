@@ -1,16 +1,16 @@
-# Web tools: domains for the DNS allow list (#45)
+# Web tools: domains for the DNS allow list (old#45)
 
 Observed Dec 3, 2026 by loading each site's front page in headless Chrome with a network log, then
 removing Chrome's own background hosts. Source of truth: `source.domains` in `catalog/software.yml`.
 
 **Limits:** front page only. A tool may fetch more after a click (sound files, sign-in). Test each one
-on a PC once deny-by-default is on (#33), and add what breaks.
+on a PC once deny-by-default is on (#11), and add what breaks.
 
 **Current state (Dec 3):** every required domain below resolves from kidpc-ben through the PC DNS
 (192.0.2.251, .250). The allow rules are applied in AdGuard Home (SECTION 3 of the custom rules on .250,
 synced to .251), scoped to the three kid PC addresses. Tinkercad was removed from the menu (Jesse, Q9).
 Also allowed: `principia-web.se` (Jesse, Q3) and `gaia.ari.uni-heidelberg.de` (Gaia Sky data). The filter already blocks `doubleclick` and `google-analytics` (0.0.0.0) and the
-sites still load their pages. Nothing to change until #33 turns on deny-by-default.
+sites still load their pages. Nothing to change until #11 turns on deny-by-default.
 
 | Menu name | Site | Required domains | Optional (leave blocked) |
 | --- | --- | --- | --- |

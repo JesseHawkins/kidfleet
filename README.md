@@ -10,7 +10,7 @@ per-PC configuration as code, and a home-grown screen-time economy that the kids
 from. Built in 18 days by one person working with [Claude Code](https://claude.com/claude-code) as
 the engineer, and in daily use by three kids since December 18, 2026.
 
-> **History.** Work started on December 1, 2026 in a private repository. It went public as kidfleet
+> **History.** Work started on November 30, 2026 in a private repository. It went public as kidfleet
 > v2.0.0 on December 20, 2026. Every commit, date and release since day one is kept, anonymized:
 > the kids' names, addresses and the notes about what each kid did were replaced. Kid names in the
 > docs (Ada, Ben, Cleo) are examples. See [`docs/history.md`](docs/history.md).
@@ -22,7 +22,7 @@ the engineer, and in daily use by three kids since December 18, 2026.
 | For the kids | For the parents | For the admin |
 | --- | --- | --- |
 | 48 creative and learning apps in a menu named for what each app does ("Make Music", "Fly Through Space") | Alerts on the phone: games closed, blocked sites, bypass tries | One signed OS image for all PCs, updated nightly, rollback in one command |
-| Two visible meters: **FUN** (games, YouTube) and **PC TIME** (everything) | Award FUN, approve asks, declare sick days and free days from the phone | Per-PC settings in Ansible, idempotent, tested against a mock |
+| Two visible meters: **FUN** (games, YouTube) and **PC TIME** (everything) | Award FUN, approve asks, declare sick days and free days from the phone | Per-PC settings in Ansible, idempotent; the Timekpr playbook runs in CI against a mock |
 | Warnings at 15, 5 and 1 minute, then "save now"; the last ones centered over full-screen games | Chores in TidyQuest earn FUN after a parent taps Approve | Health checks, a handover doc, a decision log with lessons |
 | A "My Screen Time" page, and a way to ask for more | Weekly report with website minutes and suggested "sales" | CI: tests, lint, secret scan on every PR |
 
@@ -68,18 +68,20 @@ This project is a working example of AI-assisted engineering with a human in cha
 
 | Gate | What | Where |
 | --- | --- | --- |
-| Offline tests | Ansible idempotence on a Timekpr mock; credit engine scenarios; reports; guard; desktop tasks | [`ansible/tests/`](ansible/tests) |
-| Lint | shellcheck, yamllint (strict), Ansible syntax for every playbook | [`checks.yml`](.github/workflows/checks.yml) |
+| Offline tests | `timekpr.yml` idempotence on a Timekpr mock; credit engine scenarios; reports; guard; desktop tasks | [`ansible/tests/`](ansible/tests) |
+| Lint | shellcheck, yamllint (strict), ruff (Python errors), Ansible syntax for every playbook | [`checks.yml`](.github/workflows/checks.yml) |
 | Generated files | Kid menu matches the catalog | `python3 catalog/gen_menu.py --check` |
 | Secrets and privacy | gitleaks over the full git history; `admin/privacy-check.py` blocks a push that carries a value from your `local/site.yml` | [`checks.yml`](.github/workflows/checks.yml) |
 | Supply chain | Actions pinned by commit SHA; downloads pinned by sha256; awatcher built from source at a pinned commit; signed images | [`docs/dependencies.md`](docs/dependencies.md) |
-| Branch protection | PR plus green image build to merge to `main` | GitHub settings |
+| Branch protection | PR plus green checks (tests, lint, secret scan) to merge to `main`. The image build runs on every PR too; it is checked before the merge, GitHub does not enforce it | GitHub settings |
 | On the hardware | One test PC first, then the others; second Ansible run `changed=0` | [`CLAUDE.md`](CLAUDE.md) |
 
 Run the tests locally:
 
 ```bash
-bash ansible/tests/run.sh            # needs ansible-core 2.22 and PyYAML
+# Fedora; the same packages as CI
+sudo dnf install ansible-core python3-pyyaml python3-pillow dejavu-sans-fonts google-noto-emoji-fonts openssl
+bash ansible/tests/run.sh            # touches no PC
 python3 catalog/gen_menu.py --check
 ```
 
@@ -105,7 +107,7 @@ python3 catalog/gen_menu.py --check
 | [`docs/tooling-guide.md`](docs/tooling-guide.md) | Which command for which job |
 | [`docs/plan.md`](docs/plan.md) | Decisions and lessons, by date |
 | [`docs/credits-design.md`](docs/credits-design.md) | The FUN and PC TIME rules and why |
-| [`docs/dependencies.md`](docs/dependencies.md) | Every dependency, its version, and the review calendar |
+| [`docs/dependencies.md`](docs/dependencies.md) | The dependencies, their versions, and the review calendar |
 | [`docs/parent-cheat-sheet.md`](docs/parent-cheat-sheet.md) | Phone commands for the parents |
 | [`SECURITY.md`](SECURITY.md) | Threat model (the kids are the adversary) |
 | [`CHANGELOG.md`](CHANGELOG.md) | Every release |
@@ -122,8 +124,12 @@ take a future shim signed only with it ([old#133](docs/history.md)).
 
 ## Run it in your own home
 
+This is one family's setup, not a product. It expects ntfy, AdGuard Home and a Linux server on the LAN.
+[`docs/tooling-guide.md`, section 0](docs/tooling-guide.md#0-set-up-a-clone-for-your-home) lists the services, the
+secret files and the order of the playbooks.
+
 The code is generic. Your kids' names, PC host names, addresses and secret file paths live in one
-file, `local/site.yml`, which git ignores. Everything reads it: the admin scripts, the Ansible
+file, `local/site.yml`, which git ignores. Everything but the image reads it: the admin scripts, the Ansible
 inventory ([`ansible/inventory.py`](ansible/inventory.py)), the homelab timers and the wall server.
 Without it, the tools use the example values in [`site.example.yml`](site.example.yml) (the tests always do).
 
@@ -132,7 +138,7 @@ python3 admin/kidfleet-setup.py init     # copies site.example.yml to local/site
 $EDITOR local/site.yml                   # your kids, PCs, IPs, MACs, private_terms
 python3 admin/kidfleet-setup.py apply    # local/wall.env, the pre-push privacy hook, a DNS check per PC
 python3 admin/kidfleet-setup.py show     # what the tools will use
-bash admin/kidpc-schedule-timer.sh install   # homelab user timers, pointed at this clone
+bash admin/kidpc-schedule-timer.sh install   # last: homelab user timers, pointed at this clone
 ```
 
 The pre-push hook runs `python3 admin/privacy-check.py --history`. It fails if any kid name, host
@@ -142,8 +148,17 @@ version or a commit message. Per-family policy (hours, FUN rules) is in
 
 ## Using the image
 
-The image expects the accounts, the homelab and the Ansible state described above. Build your own
-from a fork (your recipe name and cosign key), or rebase a Fedora Atomic PC onto this one:
+> **Do not put the published image on your own PC as it is.** It turns on SSH for one account name, `jesse`, and
+> trusts the owner's public key for it. An account with that name on your PC would let the owner log in.
+
+Build your own from a fork. Change these before the first build:
+
+1. `recipes/recipe.yml`: the image name. `cosign.pub`: your key (the private half is the secret `SIGNING_SECRET`).
+2. `files/system/etc/ssh/sshd_config.d/10-hawkins.conf`: `AllowUsers` with your admin account. Use the same name as
+   `admin_user` in `local/site.yml`.
+3. `files/system/usr/share/hawkins/ssh/jesse.pub`: replace it with `<your admin>.pub`, your public key.
+
+Then rebase a Fedora Atomic PC onto your image (this project's address shown):
 
 ```bash
 bootc switch ghcr.io/jessehawkins/kidfleet:latest      # first, unsigned, to get the keys

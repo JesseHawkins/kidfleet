@@ -5,6 +5,7 @@
 # python3 admin/privacy-check.py fails when a value from local/site.yml shows up in a tracked file.
 
 admin_user: admin              # account on each PC with sudo and SSH (key only); never limited
+# The image does not read this file. Its SSH config allows one fixed account: README, "Using the image".
 parents: [Parent One, Parent Two]  # names used in reports and messages
 
 # One entry per kid. The kid's account on the PC has the kid's name.
