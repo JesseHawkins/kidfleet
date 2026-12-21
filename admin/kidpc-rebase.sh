@@ -16,7 +16,6 @@ set -uo pipefail
 ### ================= EDIT THESE =================
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ADMIN_USER="$(python3 -I "$HERE/site_config.py" admin)"     # from local/site.yml
-SUDO_PW=""                       # leave empty to be prompted once
 IMAGE="${IMAGE:-ghcr.io/jessehawkins/kidfleet:latest}"
 read -ra ALL_PCS <<<"$(python3 -I "$HERE/site_config.py" pcs)"   # from local/site.yml
 BOOT_TIMEOUT="${BOOT_TIMEOUT:-600}"   # seconds to wait for a PC to come back
@@ -32,6 +31,7 @@ SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=15
 PCS=("$@")
 [ ${#PCS[@]} -eq 0 ] && PCS=("${ALL_PCS[@]}")
 
+SUDO_PW="${SUDO_PW:-}"            # from the environment, else asked once; never write it in this file
 if [ -z "$SUDO_PW" ]; then
   read -rsp "sudo password for $ADMIN_USER: " SUDO_PW
   echo

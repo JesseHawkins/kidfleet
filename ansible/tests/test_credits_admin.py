@@ -1,18 +1,22 @@
 """Offline test of admin/kidpc-credits.py (#96, #97). Run: python3 -I ansible/tests/test_credits_admin.py"""
+import contextlib
 import datetime as dt
 import importlib.util
+import io
 import json
 import os
 import pathlib
 import tempfile
 import types
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 os.environ["KIDPC_CREDITS_DATA"] = os.path.join(tempfile.mkdtemp(), "parents.json")
 spec = importlib.util.spec_from_file_location("kc", ROOT / "admin" / "kidpc-credits.py")
 kc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(kc)
-kc.push = lambda d=None, quiet=False: 0          # never touch the PCs from a test
+real_push = kc.push
+kc.push = lambda quiet=False: 0          # never touch the PCs from a test
 
 
 class FixedDate(dt.date):                         # the test dates are fixed, so "today" must be too
@@ -66,4 +70,44 @@ kc.main(["award", "guest", "10"])
 d = json.load(open(os.environ["KIDPC_CREDITS_DATA"]))
 assert d["awards"][-1]["user"] == "guest", "guest by name"
 assert "guest" not in kc.kids("all"), "all is the kids only"
+
+# A sale the PCs cannot use is refused: a bad pattern, a bad date, an unknown kid, an end before the start.
+sale = ["sale", "--meter", "fun", "--rate", "0.5"]
+for bad in (["--match", "title=*minecraft*", "n"], ["--match", "app=x", "--to", "12/27", "n"],
+            ["--match", "app=x", "--users", "ben,bob", "n"], ["--match", "app=x", "--to", "2026-12-01", "n"]):
+    try:
+        kc.main(sale + bad)
+    except SystemExit as e:
+        assert isinstance(e.code, str), e.code                # words for the parent, not an exit number
+        continue
+    raise SystemExit("FAIL: accepted " + " ".join(bad))
+kc.main(sale + ["--match", "title=^Mine", "--users", "ben,ada", "--to", "2026-12-20", "ok"])
+assert json.load(open(kc.DATA))["sales"][-1]["users"] == ["ada", "ben"]
+
+# Writers at the same time: no change is lost.
+before = len(json.load(open(kc.DATA))["awards"])
+with ThreadPoolExecutor(8) as ex:
+    list(ex.map(lambda i: kc.main(["award", "ben", "1", "n%d" % i]), range(40)))
+assert len(json.load(open(kc.DATA))["awards"]) == before + 40, "an award was lost"
+
+# push: a PC that is off is normal, any other failure is an error.
+kc.push = real_push
+Result = types.SimpleNamespace
+for code, err, want, text in ((0, "", 0, "pushed"), (255, "timed out", 0, "not reachable, the next push catches up"),
+                              (1, "sudo: a password is required\n", 1, "FAILED: sudo: a password is required")):
+    kc.kidlib.ssh_run = lambda *a, **k: Result(returncode=code, stderr=err, stdout="")
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        assert kc.push() == want, (code, err)
+    assert text in out.getvalue(), out.getvalue()
+
+# A broken ledger stops the command. It is never replaced by an empty one.
+kc.DATA.write_text('{"awards": [')
+for cmd in (["award", "ben", "5"], ["push"]):
+    try:
+        kc.main(cmd)
+        raise AssertionError("ran on a broken ledger")
+    except SystemExit as e:
+        assert "cannot read the ledger" in str(e.code), e.code
+assert kc.DATA.read_text() == '{"awards": ['
 print("credits admin tests: PASS")

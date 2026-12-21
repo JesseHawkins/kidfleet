@@ -24,6 +24,7 @@ import datetime as dt
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import uuid
@@ -32,6 +33,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "ansible/filter_plugins"))
 import school_calendar  # noqa: E402
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import kidlib  # noqa: E402
 import site_config as sc  # noqa: E402
 
 DATA = pathlib.Path(os.environ.get("KIDPC_CREDITS_DATA", ROOT / "local/credits/parents.json"))
@@ -42,18 +44,17 @@ KINDS = ("sick", "free", "school", "offday")
 
 
 def load():
+    """The ledger. A missing file is an empty ledger; a broken one stops here, so a save cannot wipe it."""
     try:
         return json.loads(DATA.read_text())
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return {"user_days": {}, "days": {}, "awards": [], "penalties": [], "sales": []}
+    except (OSError, ValueError) as err:
+        raise SystemExit("cannot read the ledger %s, nothing changed: %s" % (DATA, err))
 
 
 def save(d):
-    DATA.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    tmp = DATA.with_suffix(".tmp")
-    tmp.write_text(json.dumps(d, indent=1, sort_keys=True) + "\n")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, DATA)
+    kidlib.write_private(DATA, json.dumps(d, indent=1, sort_keys=True) + "\n")
 
 
 def build_inputs(d, today, kid):
@@ -72,25 +73,19 @@ def build_inputs(d, today, kid):
     }
 
 
-def ssh(host, cmd, data=None, timeout=20):
-    return subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", sc.ssh(host), cmd],
-                          input=data, capture_output=True, text=True, timeout=timeout)
-
-
-def push(d=None, quiet=False):
-    d = d or load()
-    bad = 0
+def push(quiet=False):
+    """Send every PC its inputs. A PC that is off is normal (the timer catches up); any other failure returns 1."""
+    d = load()
+    failed = 0
     for kid, host in PCS.items():
         payload = json.dumps(build_inputs(d, dt.date.today(), kid), indent=1, sort_keys=True)
-        try:
-            r = ssh(host, "sudo -n install -D -m 0600 -o root -g root /dev/stdin %s" % REMOTE, payload)
-            ok = r.returncode == 0
-        except subprocess.TimeoutExpired:
-            ok = False
-        bad += not ok
-        if not quiet or not ok:
-            print("%s: %s" % (host, "pushed" if ok else "not reachable, the next push catches up"))
-    return 0
+        problem = kidlib.ssh_problem(kidlib.ssh_run(
+            host, "sudo -n install -D -m 0600 -o root -g root /dev/stdin %s" % REMOTE, payload))
+        off = problem == "not reachable"
+        failed += bool(problem) and not off
+        if not quiet or problem:
+            print("%s: %s%s" % (host, problem or "pushed", ", the next push catches up" if off else ""))
+    return 1 if failed else 0
 
 
 def next_off(kid, today):
@@ -119,9 +114,8 @@ def status():
     for kid, host in PCS.items():
         for user in [kid] + EXTRA:
             try:
-                r = ssh(host, "cat /var/lib/hawkins-credits/public/%s.json" % user)
-                p = json.loads(r.stdout)
-            except (ValueError, subprocess.TimeoutExpired):
+                p = json.loads(kidlib.ssh_run(host, "cat /var/lib/hawkins-credits/public/%s.json" % user).stdout)
+            except ValueError:
                 if user == kid:
                     print("%-6s (no data: PC off or engine not installed)" % kid)
                 continue
@@ -142,7 +136,12 @@ def status():
 
 
 def parse_date(text):
-    return dt.date.today().isoformat() if text == "today" else dt.date.fromisoformat(text).isoformat()
+    if text == "today":
+        return dt.date.today().isoformat()
+    try:
+        return dt.date.fromisoformat(text).isoformat()
+    except ValueError:
+        raise SystemExit("not a date: %r (use today or YYYY-MM-DD)" % text)
 
 
 def kids(name):
@@ -152,6 +151,22 @@ def kids(name):
     if name not in PCS and name not in EXTRA:
         raise SystemExit("unknown kid %r (%s, guest, all)" % (name, ", ".join(PCS)))
     return [name]
+
+
+def sale_match(texts):
+    """['app=REGEX', ...] -> {'app': REGEX}. Stops on a pattern the engine on the PC could not use."""
+    match = {}
+    for text in texts:
+        k, _, v = text.partition("=")
+        if k not in ("game", "app", "title") or not v:
+            raise SystemExit("--match must be game=..., app=... or title=...")
+        if k != "game":
+            try:
+                re.compile(v)
+            except re.error as err:
+                raise SystemExit("--match %s: not a valid pattern (%s)" % (text, err))
+        match[k] = v
+    return match
 
 
 def main(argv=None):
@@ -195,7 +210,21 @@ def main(argv=None):
         return status()
     if args.cmd == "push":
         return push(quiet=args.quiet)
-    d = load()
+    if args.cmd == "sales":
+        for s in load().get("sales", []):
+            print("%s %s..%s %s x%.2f %s %s" % (s["id"], s["from"], s["to"], s["meter"], s["rate"], s["match"], s["note"]))
+        return 0
+    with kidlib.locked(DATA):                 # the phone listener, the chores bridge and this CLI share the ledger
+        d = load()
+        change(d, args)
+        save(d)
+    if args.cmd == "day" and parse_date(args.date) == dt.date.today().isoformat():
+        apply_schedule_now()
+    return push()
+
+
+def change(d, args):
+    """Apply one command to the ledger d (in memory)."""
     now = dt.datetime.now().astimezone().isoformat(timespec="seconds")
     if args.cmd in ("award", "penalty"):
         if not 0 < args.minutes <= 240:
@@ -218,22 +247,17 @@ def main(argv=None):
             else:
                 book[day] = {"kind": args.kind, "note": " ".join(args.note), "at": now}
             print("%s %s: %s" % (args.kid if kid is None else kid, day, args.kind))
-        if day == dt.date.today().isoformat():
-            save(d)
-            apply_schedule_now()
     elif args.cmd == "sale":
-        match = {}
-        for m in args.match:
-            k, _, v = m.partition("=")
-            if k not in ("game", "app", "title") or not v:
-                raise SystemExit("--match must be game=..., app=... or title=...")
-            match[k] = v
+        match = sale_match(args.match)
         if not 0 <= args.rate <= 1:
             raise SystemExit("rate is 0 to 1 (0.5 = half price)")
         start = parse_date(args.start)
-        end = args.to or (dt.date.fromisoformat(start) + dt.timedelta(days=6)).isoformat()
+        end = parse_date(args.to) if args.to else (dt.date.fromisoformat(start) + dt.timedelta(days=6)).isoformat()
+        if end < start:
+            raise SystemExit("the sale ends (%s) before it starts (%s)" % (end, start))
+        users = ["*"] if args.users == "*" else sorted({u for name in args.users.split(",") for u in kids(name)})
         sale = {"id": uuid.uuid4().hex[:8], "meter": args.meter, "rate": args.rate, "match": match,
-                "users": args.users.split(","), "from": start, "to": end, "note": " ".join(args.note), "at": now}
+                "users": users, "from": start, "to": end, "note": " ".join(args.note), "at": now}
         d.setdefault("sales", []).append(sale)
         print("sale %s: %s" % (sale["id"], json.dumps(sale)))
     elif args.cmd == "message":
@@ -241,17 +265,11 @@ def main(argv=None):
             d.setdefault("messages", []).append({"id": uuid.uuid4().hex[:12], "user": kid, "text": " ".join(args.text)[:200],
                                                  "at": now, **({"sticky": True} if args.sticky else {})})
             print("message for %s" % kid)
-    elif args.cmd == "sales":
-        for s in d.get("sales", []):
-            print("%s %s..%s %s x%.2f %s %s" % (s["id"], s["from"], s["to"], s["meter"], s["rate"], s["match"], s["note"]))
-        return 0
     elif args.cmd == "unsale":
         for s in d.get("sales", []):
             if s["id"] == args.id:
                 s["to"] = (dt.date.today() - dt.timedelta(days=1)).isoformat()
                 print("ended", s["id"])
-    save(d)
-    return push(d)
 
 
 if __name__ == "__main__":

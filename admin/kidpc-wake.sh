@@ -4,6 +4,7 @@
 # Usage: bash admin/kidpc-wake.sh
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
-for mac in $(python3 -I "$HERE/site_config.py" macs); do
+macs="$(python3 -I "$HERE/site_config.py" macs)"     # on its own line, so set -e sees a failure
+for mac in $macs; do
   wol "$mac"
 done

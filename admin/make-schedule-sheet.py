@@ -92,6 +92,7 @@ def main():
         axis=axis(),
         break_text=html.escape(break_text),
     )
+    OUT.parent.mkdir(mode=0o700, exist_ok=True)
     OUT.write_text(page)
     print("wrote", OUT)
 
