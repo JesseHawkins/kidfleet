@@ -100,6 +100,8 @@ Issues: new work gets an issue with a "Done when" checklist, a milestone, and la
 - Image: shell scripts `bash -n`; YAML parses; for `tmpfiles.d`/`sysusers.d`, test with
   `systemd-tmpfiles --root=<tmp>` / `systemd-sysusers --root=<tmp>`.
 - Never assume a build or deploy worked: check the Actions run, then check the PC.
+- At the start of each session, check the nightly image build: `gh run list -w build.yml -b main -L 5`. If the newest run
+  failed, follow "When the image build fails" in `docs/handover.md` (section 6) and tell Jesse.
 
 ## Known platform facts (see docs/plan.md for detail)
 
