@@ -104,7 +104,7 @@ The old private clone next to it keeps a copy from the day of the move. It gets 
 | Meters and watchers | `python3 admin/kidpc-credits.py status` | every kid has a mode `enfor`, no `(watcher not running)` |
 | Engine errors today | `ssh jesse@kidpc-<pc> "sudo -n grep -c -e tk_err -e aw_err -e notify_err /var/lib/hawkins-credits/log/$(date +%F).jsonl"` | 0 |
 | Last night's update and reboot | `ssh jesse@kidpc-<pc> 'journalctl -b -1 -u hawkins-maintenance-reboot -o cat; rpm-ostree status --booted'` | Rebooted at 22:50 or a logged reason to skip; booted image = newest build |
-| Image build | `gh run list --limit 5` | Last merge build green |
+| Image build | `gh run list -w build.yml -b main -L 5` | Newest run is green and less than 26 hours old. If it failed: "When the image build fails" below |
 | Guard | `ssh jesse@kidpc-<pc> 'sudo -n journalctl -u hawkins-guard --since today -o cat'` | No restores, no alerts you cannot explain |
 | Web-games DNS section | `python3 admin/kidpc-webgames-dns.py --status` | Both AdGuard servers in step; verdicts as listed |
 | Homelab timers | `systemctl --user list-timers 'kidpc-*'; systemctl --user --failed` | All scheduled; no failed units |
@@ -116,6 +116,38 @@ The old private clone next to it keeps a copy from the day of the move. It gets 
 **When the NAS is off** (power outage, Dec 20): alerts and phone commands stop, because ntfy runs there. The
 kids' limits still hold (the PCs count by themselves), and the web filter works through the origin server. Expect
 `kidpc-webgames` and `kidpc-weekly` as failed units: both catch up by themselves when the NAS is back (seen that night).
+
+### When the image build fails
+
+The PCs keep the last good image, so a failed night is not urgent. They miss that day's OS updates until a build passes.
+
+1. Find the failed run: `gh run list -w build.yml -b main -L 5`.
+2. Read the error: `gh run view <run-id> --log-failed | grep -iE 'error|unknown' | tail -30`.
+3. Use the row that matches. For any other error, find the cause first. Do not rerun blindly.
+
+| Error | Meaning | Do |
+| --- | --- | --- |
+| `failed to push` with `blob unknown to registry` | The image was built. GHCR did not find layers that it had just received. Probably a short GHCR fault | Follow the steps below |
+| `More than one provenance artifact found for ghcr.io/blue-build/cli` | The BlueBuild action v1.15.0 rejects its own CLI image before the build starts. Seen on Dependabot PR #56, not on `main` (v1.14.2) | Do not merge the PR. Do not turn off `verify_install`. Rerun the PR build after a new BlueBuild CLI or action release |
+
+For `blob unknown to registry`:
+
+1. Compare the commits: `gh run view <run-id> --json headSha -q .headSha` and `git ls-remote origin main`.
+2. Same commit: `gh run rerun <run-id> --failed`. Different commit: `gh workflow run build.yml --ref main`, because a
+   rerun builds the old commit and would publish an old image.
+3. Wait: `gh run watch <run-id> --exit-status`. A build takes about 4 to 5 minutes.
+4. Prove it. The date must be today and the signature must verify:
+   `skopeo inspect --no-tags docker://ghcr.io/jessehawkins/kidfleet:latest | jq -r .Created` and
+   `cosign verify --key cosign.pub ghcr.io/jessehawkins/kidfleet:latest`.
+5. Add a row to the log below.
+6. If the second try fails the same way, check <https://www.githubstatus.com>, wait an hour and try one more time.
+   Then stop and open an issue.
+7. If the log shows 3 failures in 30 days, open an issue to fix the cause. `retry_push_count` in `build.yml` does not help: BlueBuild
+   CLI v0.9.45 ignores it for Docker builds (read in its source, Dec 31). Check a newer CLI first.
+
+| Date | Run | Result |
+| --- | --- | --- |
+| Dec 31, 2026 | [#36](https://github.com/JesseHawkins/kidfleet/actions/runs/52976234711) | Push failed on 12 layers. Same commit and same Bazzite base as the good build of Dec 30. Hours later GHCR had all 12. The rerun passed with no change; date and signature checked |
 
 ## 7. Alerts that already exist (consume them; do not duplicate)
 
