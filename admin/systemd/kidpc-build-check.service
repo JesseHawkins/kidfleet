@@ -1,0 +1,8 @@
+[Unit]
+Description=Check the nightly image build on GitHub (#59)
+# Homelab's own alert unit: ntfy topic infra, priority 4. Not kidpcs, which the parents read.
+OnFailure=notify-unit-failure@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 @REPO@/admin/kidpc-build-check.py

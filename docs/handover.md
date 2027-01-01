@@ -74,6 +74,7 @@ School breaks come from `local/calendars/` (gitignored). Winter break: Dec 19, 2
 | `kidpc-schedule` | 00:10 | Applies the day's Timekpr schedule from the school calendar |
 | `kidpc-usage-snapshot` | 20:10, 23:50 | Day files of DNS, Firefox, Steam, apps per kid in `local/usage/` |
 | `kidpc-weekly` | 23:55 daily, Sun 18:00 | Collects day files and website minutes; sends the weekly report on Sunday |
+| `kidpc-build-check` | 12:00 | Fails when the newest image build of `main` failed or the last good one is over 26 hours old. The failure goes to ntfy `infra` |
 | `kidpc-ctl.service` | always | Listens on `kidpcs-ctl` for parent commands |
 | `kidpc-tidyquest.service` | always (polls 20 s) | Chore ticks to ntfy approvals to FUN awards |
 
@@ -104,7 +105,7 @@ The old private clone next to it keeps a copy from the day of the move. It gets 
 | Meters and watchers | `python3 admin/kidpc-credits.py status` | every kid has a mode `enfor`, no `(watcher not running)` |
 | Engine errors today | `ssh jesse@kidpc-<pc> "sudo -n grep -c -e tk_err -e aw_err -e notify_err /var/lib/hawkins-credits/log/$(date +%F).jsonl"` | 0 |
 | Last night's update and reboot | `ssh jesse@kidpc-<pc> 'journalctl -b -1 -u hawkins-maintenance-reboot -o cat; rpm-ostree status --booted'` | Rebooted at 22:50 or a logged reason to skip; booted image = newest build |
-| Image build | `gh run list -w build.yml -b main -L 5` | Newest run is green and less than 26 hours old. If it failed: "When the image build fails" below |
+| Image build | `gh run list -w build.yml -b main -L 5` | Newest run is green and from the last 30 hours (GitHub starts the nightly build up to 9 hours late). If it failed: "When the image build fails" below |
 | Guard | `ssh jesse@kidpc-<pc> 'sudo -n journalctl -u hawkins-guard --since today -o cat'` | No restores, no alerts you cannot explain |
 | Web-games DNS section | `python3 admin/kidpc-webgames-dns.py --status` | Both AdGuard servers in step; verdicts as listed |
 | Homelab timers | `systemctl --user list-timers 'kidpc-*'; systemctl --user --failed` | All scheduled; no failed units |
@@ -154,6 +155,7 @@ For `blob unknown to registry`:
 All go to ntfy `kidpcs`: blocked-site lookups (homelab, 2 min), Firefox VPN or Mozilla account or
 policy change (PC guard, 1 min), awatcher down 3 min in an active session (guard restarts it),
 games closed by Timekpr, TidyQuest down 15 min, TidyQuest strict mode off, chore approvals.
+One alert goes to the homelab topic `infra` (Jesse only): a failed or missing image build, daily at 12:00 until it is fixed (#59).
 Parents read `kidpcs` on their phones. Do not flood it: an IT alert channel should be a separate topic.
 
 ## 8. Rules of engagement for an automated operator
