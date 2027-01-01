@@ -11,6 +11,7 @@ sections of [`docs/plan.md`](docs/plan.md).
 ## [Unreleased]
 
 ### Added
+- Daily check of the nightly image build, with an alert to the homelab `infra` topic. ([#59](https://github.com/JesseHawkins/kidfleet/issues/59))
 - Runbook for a failed image build in [`docs/handover.md`](docs/handover.md), with a log of failures. ([#57](https://github.com/JesseHawkins/kidfleet/issues/57))
 - [`docs/controls.md`](docs/controls.md): each control, its evidence and its known gap. ([#52](https://github.com/JesseHawkins/kidfleet/issues/52))
 

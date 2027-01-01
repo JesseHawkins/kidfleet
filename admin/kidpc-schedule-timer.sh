@@ -7,11 +7,12 @@
 #   kidpc-credits: every 5 minutes, pushes awards, days and sales to the PCs (#93).
 #   kidpc-wall: every 5 minutes, renders the wall display picture into local/wall/ (#101).
 #   kidpc-weekly: 23:55 copies the day files from the PCs; Sundays 18:00 sends the weekly report (#100).
+#   kidpc-build-check: 12:00, alerts the homelab infra topic when the nightly image build failed (#59).
 #   kidpc-ctl (service, no timer): parent commands from the phone, ntfy topic kidpcs-ctl (#96).
 #   kidpc-tidyquest (service, no timer): chore ticks to ntfy approvals to FUN awards (#167).
 set -euo pipefail
 D="$HOME/.config/systemd/user"; S="$(cd "$(dirname "$0")" && pwd)/systemd"
-UNITS=(kidpc-schedule kidpc-webgames kidpc-infractions kidpc-usage-snapshot kidpc-credits kidpc-wall kidpc-weekly)
+UNITS=(kidpc-schedule kidpc-webgames kidpc-infractions kidpc-usage-snapshot kidpc-credits kidpc-wall kidpc-weekly kidpc-build-check)
 SERVICES=(kidpc-ctl kidpc-tidyquest)
 case "${1:-}" in
   install) mkdir -p "$D"
